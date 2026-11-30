@@ -2,7 +2,9 @@
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
+#include "soh/Enhancements/custom-message/CustomMessageTypes.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
+#include "soh/Enhancements/randomizer/SeedContext.h"
 #include "soh/ShipInit.hpp"
 
 extern "C" {
@@ -29,7 +31,13 @@ void RegisterGanonIntros() {
         }
     });
 
-    COND_VB_SHOULD(VB_PLAY_GANONDORF_INTRO_CS, CVAR_VALUE || IS_RANDO || IS_BOSS_RUSH, { *should = false; });
+    COND_VB_SHOULD(VB_PLAY_GANONDORF_INTRO_CS, CVAR_VALUE || IS_RANDO || IS_BOSS_RUSH, {
+        va_arg(args, void*);
+        u16 textId = va_arg(args, int);
+        if (textId != TEXT_GANONDORF || !IS_RANDO || !RAND_GET_OPTION(RSK_GANONDORF_HINT)) {
+            *should = false;
+        }
+    });
 
     // Skip Ganon rising from the rubble, transforming and landing. Skip to knocking sword away.
     COND_VB_SHOULD(VB_PLAY_GANON_INTRO_CS, CVAR_VALUE, {
@@ -83,6 +91,9 @@ void RegisterGanonIntros() {
         player->actor.world.pos.y = 1086.0f;
         player->actor.world.pos.z = -266.0f;
         player->actor.shape.rot.y = -0x4000;
+        // Stop momentum in case of superslide
+        player->linearVelocity = 0.0f;
+        player->actor.speedXZ = 0.0f;
         Player_SetCsActionWithHaltedActors(gPlayState, &ganon->actor, 0x55);
 
         zelda->actor.world.pos.x = 724.0f;

@@ -1,6 +1,7 @@
 #include "item.h"
 #include "SeedContext.h"
 #include "logic.h"
+#include "location_access.h"
 #include "../../OTRGlobals.h"
 #include "soh/Enhancements/randomizer/randomizer.h"
 
@@ -43,8 +44,6 @@ Item::Item(const RandomizerGet randomizerGet_, Text name_, const ItemType type_,
 }
 
 void Item::ApplyEffect() const {
-    auto ctx = Rando::Context::GetInstance();
-    auto logic = ctx->GetLogic();
     if (!logic->CalculatingAvailableChecks) {
         logic->ApplyItemEffect(StaticData::RetrieveItem(randomizerGet), true);
     }
@@ -52,8 +51,6 @@ void Item::ApplyEffect() const {
 }
 
 void Item::UndoEffect() const {
-    auto ctx = Rando::Context::GetInstance();
-    auto logic = ctx->GetLogic();
     if (!logic->CalculatingAvailableChecks) {
         logic->ApplyItemEffect(StaticData::RetrieveItem(randomizerGet), false);
     }
@@ -259,27 +256,23 @@ std::shared_ptr<GetItemEntry> Item::GetGIEntry() const { // NOLINT(*-no-recursio
             break;
         case RG_PROGRESSIVE_OCARINA:
             switch (logic->CurrentInventory(ITEM_OCARINA_FAIRY)) {
-                case ITEM_NONE:
-                    actual = RG_FAIRY_OCARINA;
-                    break;
                 case ITEM_OCARINA_FAIRY:
                 case ITEM_OCARINA_TIME:
                     actual = RG_OCARINA_OF_TIME;
                     break;
                 default:
+                    actual = RG_FAIRY_OCARINA;
                     break;
             }
             break;
         case RG_PROGRESSIVE_HOOKSHOT:
             switch (logic->CurrentInventory(ITEM_HOOKSHOT)) {
-                case ITEM_NONE:
-                    actual = RG_HOOKSHOT;
-                    break;
                 case ITEM_HOOKSHOT:
                 case ITEM_LONGSHOT:
                     actual = RG_LONGSHOT;
                     break;
                 default:
+                    actual = RG_HOOKSHOT;
                     break;
             }
             break;
