@@ -62,7 +62,7 @@ void EnGirlA_RandoRestock(PlayState* play, EnGirlA* enGirlA) {
 }
 
 s32 EnGirlA_RandoCanBuyFunc(PlayState* play, EnGirlA* enGirlA) {
-    if (gSaveContext.save.saveInfo.playerData.rupees < play->msgCtx.unk1206C) {
+    if (gSaveContext.save.saveInfo.playerData.rupees < play->msgCtx.firstChoicePrice) {
         return CANBUY_RESULT_NEED_RUPEES;
     }
 
@@ -86,6 +86,7 @@ void EnGirlA_RandoBuyFunc(PlayState* play, EnGirlA* enGirlA) {
     bool wasObtained = randoSaveCheck.obtained;
 #endif
     randoSaveCheck.obtained = randoSaveCheck.cycleObtained = true;
+<<<<<<< HEAD
     Rupees_ChangeBy(-play->msgCtx.unk1206C);
 #ifdef COMBO_BUILD
     // ComboShip: OOT-bound item — deliver cross-game instead of granting locally (mirrors CheckQueue).
@@ -98,6 +99,9 @@ void EnGirlA_RandoBuyFunc(PlayState* play, EnGirlA* enGirlA) {
         return;
     }
 #endif
+=======
+    Rupees_ChangeBy(-play->msgCtx.firstChoicePrice);
+>>>>>>> vendor-mm
     if (randoItemId == RI_TRAP) {
         RollTrapType();
     } else if (randoItemId == RI_JUNK) {
