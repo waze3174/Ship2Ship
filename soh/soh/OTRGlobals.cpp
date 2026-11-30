@@ -430,7 +430,12 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     Extractor extract;
     PromptSteps promptStep = PS_FILE_CHECK;
     bool generatedIsMQ = false;
+    // Whether generatedIsMQ is set, i.e. the first prompted rom extracted fine
+    bool generatedFirst = false;
+    bool lastExtractFailed = false;
     std::atomic<size_t> extractCount = 0, totalExtract = 0;
+    // Set by the extraction thread, shown as a popup by the main thread once the task finishes
+    std::atomic<bool> extractFailed = false;
 
     std::string installPath = std::filesystem::absolute(Ship::Context::GetAppBundlePath()).string();
     std::string dataPath = std::filesystem::absolute(Ship::Context::GetAppDirectoryPath(appShortName)).string();
@@ -613,15 +618,17 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                         std::string msg = "Archive for current ROM, " + archive + ", already exists.\nExtract again?";
                         SohGui::RegisterPopup("Confirm Re-extract", msg.c_str(), "Yes", "No", [&]() {
                             extractionTask = threadPool->submit_task([&]() -> void {
-                                extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
-                                                  &extractCount, &totalExtract);
+                                extractFailed =
+                                    !extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
+                                                       &extractCount, &totalExtract);
                                 extractCount = totalExtract = 0;
                             });
                         });
                     } else {
                         extractionTask = threadPool->submit_task([&]() -> void {
-                            extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
-                                              &extractCount, &totalExtract);
+                            extractFailed =
+                                !extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
+                                                   &extractCount, &totalExtract);
                             extractCount = totalExtract = 0;
                         });
                     }
@@ -677,9 +684,13 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                             continue;
                         }
                         extractionTask = threadPool->submit_task([&]() -> void {
-                            extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
-                                              &extractCount, &totalExtract);
-                            generatedIsMQ = extract.IsMasterQuest();
+                            extractFailed =
+                                !extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
+                                                   &extractCount, &totalExtract);
+                            if (!extractFailed) {
+                                generatedIsMQ = extract.IsMasterQuest();
+                                generatedFirst = true;
+                            }
                             promptStep = PS_SECOND;
                             extractCount = 0;
                             totalExtract = 0;
@@ -687,17 +698,28 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                         continue;
                     }
                     case PS_SECOND: {
+                        // Keep asking until the user says no, so a failed or cancelled rom can be retried
                         SohGui::RegisterPopup(
-                            "Extraction Complete", "ROM Extracted. Extract another?", "Yes", "No",
+                            lastExtractFailed ? "Extract Another" : "Extraction Complete",
+                            lastExtractFailed ? "Try extracting another ROM?" : "ROM Extracted. Extract another?",
+                            "Yes", "No",
                             [&]() {
-                                if (!extract.ManuallySearchForRomMatchingType(generatedIsMQ ? RomSearchMode::Vanilla
-                                                                                            : RomSearchMode::MQ)) {
-                                    extractStep = ES_VERIFY;
-                                } else {
+                                RomSearchMode mode = RomSearchMode::Both;
+                                if (generatedFirst) {
+                                    mode = generatedIsMQ ? RomSearchMode::Vanilla : RomSearchMode::MQ;
+                                }
+                                if (extract.ManuallySearchForRomMatchingType(mode)) {
                                     extractionTask = threadPool->submit_task([&]() -> void {
-                                        extract.CallTorch(installPath, Ship::Context::GetAppDirectoryPath(appShortName),
-                                                          &extractCount, &totalExtract);
-                                        extractStep = ES_VERIFY;
+                                        extractFailed = !extract.CallTorch(
+                                            installPath, Ship::Context::GetAppDirectoryPath(appShortName),
+                                            &extractCount, &totalExtract);
+                                        if (!extractFailed && generatedFirst) {
+                                            extractStep = ES_VERIFY;
+                                        } else if (!extractFailed) {
+                                            // A retry of the first rom worked, so still offer the other type
+                                            generatedIsMQ = extract.IsMasterQuest();
+                                            generatedFirst = true;
+                                        }
                                         extractCount = 0;
                                         totalExtract = 0;
                                     });
@@ -753,6 +775,12 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                     extractionTask->get();
                 } catch (const std::exception& e) {
                     SohGui::RegisterPopup("Extraction Crashed", e.what(), "Close", "", []() { exit(1); });
+                }
+                lastExtractFailed = extractFailed;
+                if (extractFailed) {
+                    SohGui::RegisterPopup("Extraction Failed",
+                                          "The ROM could not be extracted. Check the log for details.", "OK", "");
+                    extractFailed = false;
                 }
                 extractionTask.reset();
             } else {
@@ -1379,7 +1407,6 @@ std::unordered_map<ItemID, GetItemID> ItemIDtoGetItemIDMap{
     { ITEM_STICK_UPGRADE_30, GI_STICK_UPGRADE_30 },
     { ITEM_STONE_OF_AGONY, GI_STONE_OF_AGONY },
     { ITEM_SWORD_BGS, GI_SWORD_BGS },
-    { ITEM_SWORD_BGS, GI_SWORD_KNIFE },
     { ITEM_SWORD_BROKEN, GI_SWORD_BROKEN },
     { ITEM_SWORD_KOKIRI, GI_SWORD_KOKIRI },
     { ITEM_TUNIC_GORON, GI_TUNIC_GORON },
@@ -1780,9 +1807,14 @@ void RunCommands(Gfx* Commands, int time, int step, int denom, int count) {
     ImGui::PushStyleColor(ImGuiCol_TitleBgActive, UIWidgets::ColorValues.at(themeColor));
     for (int i = 0; i < count; i++) {
         time += step;
+        const float interpolationStep = (float)time / denom;
         std::unordered_map<Mtx*, MtxF> mtx_replacements =
-            (time == denom) ? std::unordered_map<Mtx*, MtxF>() : FrameInterpolation_Interpolate((float)time / denom);
-        intp->mInterpolationT = (float)time / denom;
+            (time == denom) ? std::unordered_map<Mtx*, MtxF>() : FrameInterpolation_Interpolate(interpolationStep);
+        // Ribbon vertices are shared by every frame of a tick: re-blend them before each run.
+        FrameInterpolation_UpdateRibbonHeads(interpolationStep);
+        // Skinned vertices are shared by every displayed frame, so blend them before each run
+        FrameInterpolation_UpdateSkinnedVertices(interpolationStep);
+        intp->mInterpolationT = interpolationStep;
         wnd->DrawAndRunGraphicsCommands(Commands, mtx_replacements);
         intp->mInterpolationIndex++;
     }
