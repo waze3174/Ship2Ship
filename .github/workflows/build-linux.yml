@@ -271,6 +271,11 @@ jobs:
             ap-e2e/**/*.log
           if-no-files-found: ignore
 
+      # Every typed option must be a type Archipelago's options creator draws (anything else shows "not supported"), and
+      # a YAML of 0.3.0 with only the raw settings blocks must still ask for the same seed.
+      - name: Typed options in Archipelago's options creator
+        run: python3 -I scripts/ap/test_apworld_options.py --ap-root archipelago-core
+
       # The player template a release attaches next to the apworld, written by Archipelago's own template generator
       # from the apworld in the pinned core. A missing or empty template fails the step.
       - name: Generate the Ship2Ship player template
@@ -382,6 +387,28 @@ jobs:
             ${{ runner.temp }}/ids-regenerated.json
             ${{ runner.temp }}/groups.json
           if-no-files-found: warn
+
+      # The shape of every randomizer setting of both games, from the games' own option definitions, and the typed
+      # options the apworld builds from it (apworld/ship2ship/data/options_schema.json). A stale file fails the step; the
+      # dump and the regenerated file are uploaded so it can be replaced (scripts/ap/update_options_schema.py --write).
+      - name: Archipelago option schema (comborando --ap-options-schema)
+        working-directory: build-cmake/combo
+        run: |
+          ./comborando --ap-options-schema "$RUNNER_TEMP/ap-options-dump.json"
+          python3 -I "$GITHUB_WORKSPACE/scripts/ap/update_options_schema.py" --dump "$RUNNER_TEMP/ap-options-dump.json" \
+            --out "$RUNNER_TEMP/options_schema.json" --tricks-doc "$RUNNER_TEMP/tricks_en.md" --write
+      - name: Upload the option schema
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ap-options-schema
+          path: |
+            ${{ runner.temp }}/ap-options-dump.json
+            ${{ runner.temp }}/options_schema.json
+            ${{ runner.temp }}/tricks_en.md
+          if-no-files-found: warn
+      - name: Check the option schema
+        run: python3 -I scripts/ap/update_options_schema.py --dump "$RUNNER_TEMP/ap-options-dump.json" --check
 
       # Only the manual fill-rate run: how often Archipelago's fill fails on Ship2Ship slots, per option preset. The
       # target is under 2%; the step fails above it.

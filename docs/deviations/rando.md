@@ -3377,3 +3377,22 @@ refuses, and Settings > Online > Anchor co-op says so.
   the game thread in `Tick`. While disconnected only the connection commands work. The "Pop out" button opens the same
   console as a window of its own; its state is the CVar `gCombo.Archipelago.ConsolePopOut` (not part of presets). The
   password is never stored.
+
+## Archipelago typed options (Ship2Ship 0.3.1)
+
+**Why:** Archipelago's own Options Creator cannot edit an `OptionDict`, so the apworld's `oot_settings` and
+`mm_settings` blocks were out of reach there. Every randomizer setting is now a typed Archipelago option, generated from
+the games' own option definitions so the two cannot drift. Mostly combo-owned (`combo/rando/ComboApOptionsSchema.h`,
+`scripts/ap/update_options_schema.py`, `apworld/ship2ship/`). Vendored deviations, all new combo exports:
+
+- **`soh` `OTRGlobals.cpp`** - `SOH_DumpRandoOptionSchema`: every OoT option's CVar, name key, value texts and default,
+  the menu's option groups and the logic tricks, read from `Rando::Settings` without touching a CVar.
+- **`mm` `BenPort.cpp`** - `MM_DumpRandoOptionSchema`, which returns `Rando::StaticData::DumpOptionSchema()`.
+- **`mm` `Rando/StaticData/OptionSchema.cpp` and `.h`** (new) - what `Options.cpp` does not say about an MM option: its
+  display name, menu section, kind (toggle, choice, range) and range. The value names of a choice are the rando menu's
+  own tables in `Menu.cpp`. `comborando --ap-options-schema` fails when an option has no entry, so a new MM option
+  cannot reach the apworld unnamed.
+
+**On future merges:** a new MM option in `Options.cpp` needs a row in `OptionSchema.cpp`. A new OoT option needs nothing
+but its English name in `soh/assets/custom/lang/en_US.json`. Either way, run `scripts/ap/update_options_schema.py
+--write` and commit `apworld/ship2ship/data/options_schema.json`; CI fails on a stale file.

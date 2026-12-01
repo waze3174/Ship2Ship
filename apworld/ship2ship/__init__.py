@@ -11,10 +11,10 @@ from Options import OptionError
 from worlds.AutoWorld import LogicMixin, WebWorld, World
 
 from .host_settings import Ship2ShipSettings
-from .options import OPTION_GROUPS, Ship2ShipOptions
-from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess,
-                     PoolEntry, ReachAnswer, is_won, parse_opened, starting_game_of,
-                     starting_game_mismatch)
+from .option_schema import settings_block
+from .options import OPTION_GROUPS, SCHEMA_OPTION_CLASSES, Ship2ShipOptions
+from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess, PoolEntry,
+                     ReachAnswer, is_won, parse_opened, starting_game_of, starting_game_mismatch)
 from .layout import MAX_OPEN_ATTEMPTS, LayoutReport, assess_layout, pool_counts
 from .reach import ReachCache, count_pieces
 from .relevance import logic_relevant_names
@@ -179,6 +179,7 @@ class Ship2ShipWorld(World):
 
     def _open_settings(self) -> OpenSettings:
         opts = self.options
+        typed = {key: getattr(opts, key).value for key in SCHEMA_OPTION_CLASSES}
         required = opts.triforce_pieces_required.value
         total = opts.triforce_pieces_total.value
         if total < required:
@@ -196,8 +197,8 @@ class Ship2ShipWorld(World):
             mm_entrances=frozenset(opts.mm_entrances.value),
             cross_entrances=frozenset(opts.cross_entrances.value),
             cross_entrance_percent=opts.cross_entrance_percent.value,
-            oot_settings=dict(opts.oot_settings.value),
-            mm_settings=dict(opts.mm_settings.value),
+            oot_settings=settings_block(OOT, typed, opts.oot_settings.value),
+            mm_settings=settings_block(MM, typed, opts.mm_settings.value),
             oot_tricks=frozenset(opts.oot_tricks.value),
             starting_game=starting_game_of(opts.starting_game.current_key),
         )

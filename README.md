@@ -114,7 +114,8 @@ randomizer. Items other players find for you arrive in either game, and the chec
    ```
 
 3. **Generate** as for any Archipelago game, with the release's `Ship2Ship.yaml` (or one from "Generate Template
-   Options") filled in. Generating
+   Options", or from Archipelago's Options Creator, where every randomizer setting of both games is an option)
+   filled in. Generating
    starts `comborando`, so it happens on a machine that has Ship2Ship, and takes a few minutes per Ship2Ship slot. No ROMs
    are needed to generate. The result can be hosted on archipelago.gg or run on your own server.
 4. **Load your slot's seed.** The output has `AP_<seed>_P<n>_<slot>.ship2ship.json`. In Ship2Ship, drop it on the window or

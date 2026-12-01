@@ -87,6 +87,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/Rando/Rando.h"
 #include "2s2h/Rando/Spoiler/Spoiler.h"
 #include "2s2h/Rando/Logic/Logic.h"
+#include "2s2h/Rando/StaticData/OptionSchema.h"   // ComboShip: MM_DumpRandoOptionSchema
 #include "2s2h/Rando/CheckTracker/CheckTracker.h" // ComboShip: rebuild peek map on dormant load
 #include "2s2h/Rando/MiscBehavior/ClockShuffle.h"
 #include "2s2h/SaveManager/SaveManager.h"
@@ -3478,6 +3479,13 @@ extern "C" COMBO_EXPORT void MM_RestoreRandoSettings(const char* json) {
     } catch (...) {}
 }
 
+// ComboShip: the shape of every MM rando option (name, section, value range), for the Archipelago apworld's typed
+// options (comborando --ap-options-schema, scripts/ap/update_options_schema.py). Static data, never the live CVars.
+extern "C" COMBO_EXPORT const char* MM_DumpRandoOptionSchema(void) {
+    static std::string cached;
+    cached = Rando::StaticData::DumpOptionSchema();
+    return cached.c_str();
+}
 static const std::unordered_map<std::string, RandoCheckId>& Combo_MM_CheckNameToCheckId();
 
 // GeneratePools' rolled prices (id -> rupees), captured at dump so the oracle reset and the save init

@@ -1,7 +1,10 @@
 from dataclasses import dataclass
 
 from Options import Choice, OptionDict, OptionGroup, OptionSet, PerGameCommonOptions, Range, StartInventoryPool, Toggle
+from Options import Visibility
 
+from .option_schema import option_schema
+from .schema_options import option_classes, option_groups, with_schema_options
 from .tables import CROSS_ENTRANCE_KEYS, MM_ENTRANCE_KEYS, static_tables
 
 SHARED_ITEM_KEYS = tuple(static_tables().shared_families)  # the keys of combo/rando/SharedItems.h
@@ -103,28 +106,33 @@ class CrossEntrancePercent(Range):
 
 
 class OotSettings(OptionDict):
-    """Ocarina of Time's own randomizer settings, as the keys Ship2Ship's seed files store them
-    (for example gRandoSettings.ShuffleCows: 1). Anything left out stays at the default.
+    """Advanced: Ocarina of Time randomizer settings as the keys Ship2Ship's seed files store them (for example
+    gRandoSettings.ShuffleCows: 1), applied over the typed oot_ options, which cover every setting that holds a
+    number. Anything left out stays as the typed options say.
 
-    To fill this in, make a seed in Ship2Ship with the settings you want (Combo > Randomizer), open the seed file it
-    wrote in the game's Randomizer folder, and copy the entries you changed from its "oot" > "settings" block.
+    The seed file a game made in Ship2Ship (Combo > Randomizer) lists every setting in its "oot" > "settings" block.
     Values are whole numbers or text. OoT No Logic is not supported."""
     display_name = "Ocarina of Time Settings"
+    visibility = Visibility.template | Visibility.complex_ui | Visibility.spoiler  # not in the options creator
 
 
 class MmSettings(OptionDict):
-    """Majora's Mask's own randomizer settings, as the keys Ship2Ship's seed files store them (for example
-    gRando.Options.RO_ACCESS_DUNGEONS: 1). Anything left out stays at the default.
+    """Advanced: Majora's Mask randomizer settings as the keys Ship2Ship's seed files store them (for example
+    gRando.Options.RO_ACCESS_DUNGEONS: 1), applied over the typed mm_ options, which cover every setting that holds a
+    number. Anything left out stays as the typed options say.
 
-    Copy the entries you changed from the "mm" > "settings" block of a seed file made in Ship2Ship, as for the
-    Ocarina of Time settings. Values are whole numbers or text, so leave out entries whose value is a list."""
+    Copy entries from the "mm" > "settings" block of a seed file made in Ship2Ship, as for the Ocarina of Time
+    settings. Values are whole numbers or text, so leave out entries whose value is a list."""
     display_name = "Majora's Mask Settings"
+    visibility = Visibility.template | Visibility.complex_ui | Visibility.spoiler  # not in the options creator
 
 
 class OotTricks(OptionSet):
-    """Ocarina of Time logic tricks to allow, by their stable names: the entries of the "oot" > "enabledTricks" list
-    of a seed file made in Ship2Ship with those tricks turned on."""
+    """Ocarina of Time logic tricks to allow, by their stable name tags (for example VisCol): the entries of the
+    "oot" > "enabledTricks" list of a seed file made in Ship2Ship with those tricks turned on. The game's trick menu
+    names every one, and so does the tricks list (tricks_en.md) in the apworld's guide."""
     display_name = "Ocarina of Time Tricks"
+    valid_keys = option_schema().trick_tags()
 
 
 @dataclass
@@ -153,3 +161,10 @@ OPTION_GROUPS = [
     OptionGroup("Entrances", [MmEntrances, CrossEntrances, CrossEntrancePercent]),
     OptionGroup("Game Settings", [OotSettings, MmSettings, OotTricks]),
 ]
+
+
+# One typed option per randomizer setting of both games (schema_options.py). They are added last so the options above
+# keep their place in the template; the raw blocks above are applied over them.
+SCHEMA_OPTION_CLASSES = option_classes(option_schema())
+Ship2ShipOptions = with_schema_options(Ship2ShipOptions, SCHEMA_OPTION_CLASSES)
+OPTION_GROUPS = [*OPTION_GROUPS, *option_groups(option_schema(), SCHEMA_OPTION_CLASSES)]
