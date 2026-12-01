@@ -41,11 +41,17 @@ def parse_arguments():
 
 
 def load_world(root):
+    """The Ship2Ship world's package: the one Archipelago loaded from custom_worlds when the apworld is installed there
+    (CI), else this checkout's apworld folder, imported with Archipelago on the path."""
     os.environ["SKIP_REQUIREMENTS_UPDATE"] = "1"
     sys.path.insert(0, str(root))
-    sys.path.insert(0, str(SCRIPTS.parent.parent / "apworld"))
     os.chdir(root)
     import Options  # noqa: F401  (Archipelago's, importable once its root is on the path)
+    from worlds import AutoWorldRegister
+    installed = AutoWorldRegister.world_types.get("Ship2Ship")
+    if installed is not None:
+        return importlib.import_module(installed.__module__)
+    sys.path.insert(0, str(SCRIPTS.parent.parent / "apworld"))
     return importlib.import_module(WORLD_PACKAGE)
 
 
