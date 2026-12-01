@@ -406,10 +406,10 @@ std::vector<const ApEntry*> ApEntriesShown(const std::string& query, bool hideFo
         }
         if (!query.empty() && ToLower(entry.subject + "\n" + entry.place).find(query) == std::string::npos) {
             continue;
+        }
+        shown.push_back(&entry);
     }
-    shown.push_back(&entry);
-}
-return shown;
+    return shown;
 }
 
 // Draws the Archipelago section and returns true when it drew anything. Like the other groups it stays out of the way
