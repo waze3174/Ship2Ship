@@ -323,11 +323,18 @@ def run_fill_rate(args):
         sys.exit(f"unknown preset(s) {unknown}; known: {list(PRESETS)}")
     work = [(preset, index) for preset in presets for index in range(args.count)]
     results = []
+
+    def record(outcome):
+        results.append(outcome)
+        if not outcome[2]:
+            print(f"[{outcome[0]} #{outcome[1]}] FAILED in {outcome[3]:.0f} s: {outcome[4]}", flush=True)
+
+    # The first generation runs alone: Archipelago writes host.yaml (through host.yaml.tmp) when it is missing or lacks
+    # a world's section, and generators started together would race on that file.
+    record(fill_rate_run(args, *work[0]))
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        for outcome in pool.map(lambda item: fill_rate_run(args, *item), work):
-            results.append(outcome)
-            if not outcome[2]:
-                print(f"[{outcome[0]} #{outcome[1]}] FAILED in {outcome[3]:.0f} s: {outcome[4]}", flush=True)
+        for outcome in pool.map(lambda item: fill_rate_run(args, *item), work[1:]):
+            record(outcome)
     worst = 0.0
     print(f"\nfill failure rate, {args.count} seeds per preset (seeds {BASE_SEED}..{BASE_SEED + args.count - 1}):")
     for preset in presets:
