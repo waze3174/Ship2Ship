@@ -22,11 +22,16 @@ ship2ship_options:
 ## Your YAML
 
 Start from `Ship2Ship.yaml`, which every Ship2Ship release has (or create one from the Archipelago launcher's
-"Generate Template Options"), and edit it. The cross-game choices are real options. Each game's own settings go in `oot_settings` and `mm_settings`, as the setting
-names Ship2Ship's seed files use, and the allowed Ocarina of Time tricks in `oot_tricks`. To fill them in, make a seed in
-Ship2Ship with the settings you want (Combo > Randomizer), open the seed file it wrote in the game's `Randomizer`
-folder and copy the entries you changed from `oot` > `settings`, `mm` > `settings` and `oot` > `enabledTricks`. Leave out
-entries whose value is a list. OoT No Logic is not supported, and neither is starting in Majora's Mask.
+"Generate Template Options"), and edit it, or fill the options in with Archipelago's own Options Creator. Every number-valued randomizer setting of
+both games is an option of its own, named `oot_...` and `mm_...` (for example `oot_shuffle_cows`, `mm_shuffle_shops`),
+grouped by game and menu section, with the game's own names and defaults. The allowed Ocarina of Time logic tricks go in
+`oot_tricks`, by their name tags (for example `VisCol`). A YAML that leaves an option out gets the game's default.
+
+Two advanced blocks, `oot_settings` and `mm_settings`, still take raw setting names as Ship2Ship's seed files store them
+(for example `gRandoSettings.ShuffleCows: 1`, copied from the `oot` > `settings` block of a seed file). They are not in
+the Options Creator, and what they list overrides the typed options, so a YAML written for 0.3.0 asks for the same seed.
+Lists (excluded checks, starting items) cannot be set from Archipelago. OoT No Logic is not supported, and neither is
+starting in Majora's Mask.
 
 ## Generating
 

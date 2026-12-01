@@ -29,10 +29,11 @@ sys.path.insert(0, str(SCRIPTS))
 from world_modules import load_module, load_world_package  # noqa: E402
 
 load_world_package()
-from ship2ship import layout, oracle, reach, relevance, seedout, tables  # noqa: E402
+from ship2ship import layout, option_schema, oracle, reach, relevance, seedout, tables  # noqa: E402
 
 pack_apworld = load_module("pack_apworld", SCRIPTS / "pack_apworld.py")
 update_tables = load_module("update_tables", SCRIPTS / "update_tables.py")
+update_options_schema = load_module("update_options_schema", SCRIPTS / "update_options_schema.py")
 make_yaml_template = load_module("make_yaml_template", SCRIPTS / "make_yaml_template.py")
 
 KNOWN = {"Key (OoT)": 1, "Mask (MM)": 2, "Blue Rupee (OoT)": 3, "Triforce Piece (OoT)": 4,
@@ -397,6 +398,134 @@ class SeedOutputTest(unittest.TestCase):
                          {"slotName": "Link", "seedName": "AP_42"})
 
 
+class UpdateOptionsSchemaTest(unittest.TestCase):
+    def test_a_setting_with_the_values_off_and_on_is_a_toggle(self):
+        shape = update_options_schema.classify({"values": ["Off", "On"], "default": 1})
+        self.assertEqual(shape, {"kind": "toggle", "default": 1})
+        self.assertEqual(update_options_schema.classify({"values": ["No", "Yes"], "default": 0})["kind"], "choice")
+
+    def test_numbers_in_equal_steps_are_a_range_that_remembers_its_step(self):
+        shape = update_options_schema.classify({"values": ["0", "5", "10", "15"], "default": 2})
+        self.assertEqual(shape, {"kind": "range", "default": 10,
+                                 "range": {"first": 0, "last": 15, "step": 5, "cvarFirst": 0}})
+        words = update_options_schema.classify({"values": ["1 Heart", "2 Heart", "3 Heart"], "default": 0})
+        self.assertEqual(words["kind"], "range")
+
+    def test_anything_else_with_numbers_stays_a_choice(self):
+        for values in (["Off", "1", "2", "3"], ["1", "2"], ["1", "2", "4"], ["A 1", "B 2", "A 3"]):
+            self.assertEqual(update_options_schema.classify({"values": values, "default": 0})["kind"], "choice",
+                             values)
+
+    def test_a_choice_names_every_value_for_a_yaml_and_never_twice(self):
+        shape = update_options_schema.classify({"values": ["Deku Only", "Off!", "Off?", "Random", "50%"], "default": 1})
+        self.assertEqual([c["name"] for c in shape["choices"]], ["deku_only", "off", "off_2", "random_value", "value_50"])
+        self.assertEqual([c["value"] for c in shape["choices"]], [0, 1, 2, 3, 4])
+
+    def test_majoras_mask_options_keep_their_stored_numbers(self):
+        shape = update_options_schema.classify_mm({"kind": "range", "min": 1, "max": 20, "default": 3})
+        self.assertEqual(shape["range"], {"first": 1, "last": 20, "step": 1, "cvarFirst": 1})
+        choice = update_options_schema.classify_mm({"kind": "choice", "default": 3,
+                                                    "values": [{"value": 0, "name": "Anywhere"},
+                                                               {"value": 3, "name": "Vanilla"}]})
+        self.assertEqual([(c["name"], c["value"]) for c in choice["choices"]], [("anywhere", 0), ("vanilla", 3)])
+
+    def test_keys_come_from_the_setting_names(self):
+        self.assertEqual(update_options_schema.key_of("oot", "gRandoSettings.GbkStoneCount"), "oot_gbk_stone_count")
+        self.assertEqual(update_options_schema.key_of("mm", "gRando.Options.RO_SHUFFLE_SONG_WARP_SONGS"),
+                         "mm_shuffle_song_warp_songs")
+
+    def test_the_language_file_names_a_setting(self):
+        lang = {"randomizer": {"settings": {"shuffle_cows": {"name": "Shuffle Cows", "description": ["A ", "b"]}}}}
+        self.assertEqual(update_options_schema.lang_entry(lang, "randomizer.settings.shuffle_cows.name"),
+                         ("Shuffle Cows", "A b"))
+
+    def test_a_menu_group_names_the_section_of_its_settings_and_subgroups(self):
+        groups = [{"name": "Shuffle Items", "options": ["a"], "subGroups": []},
+                  {"name": "Starting Inventory", "options": [], "subGroups": ["Items"]},
+                  {"name": "Items", "options": ["b"], "subGroups": []}]
+        lookup = update_options_schema.oot_group_lookup(groups)
+        self.assertEqual((lookup["a"], lookup["b"]), ("Shuffle Items", "Starting Inventory: Items"))
+
+
+class OptionSchemaTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schema = option_schema.option_schema()
+
+    def defaults(self):
+        return {o.key: o.default for o in self.schema.options}
+
+    def test_every_game_has_options_and_the_oot_tricks_are_listed(self):
+        self.assertTrue(self.schema.of_game("oot") and self.schema.of_game("mm"))
+        self.assertIn("VisCol", self.schema.trick_tags())
+        self.assertEqual(len(self.schema.trick_tags()), len(self.schema.tricks))
+
+    def test_keys_and_settings_are_unique_and_keep_the_games_prefix(self):
+        keys = [o.key for o in self.schema.options]
+        cvars = [o.cvar for o in self.schema.options]
+        self.assertEqual(len(set(keys)), len(keys))
+        self.assertEqual(len(set(cvars)), len(cvars))
+        for option in self.schema.options:
+            self.assertRegex(option.key, r"^(oot|mm)_[a-z0-9_]+$")
+            self.assertTrue(option.key.startswith(option.game + "_"), option.key)
+            self.assertTrue(option.name and option.group.startswith({"oot": "OoT: ", "mm": "MM: "}[option.game]))
+
+    def test_no_key_collides_with_an_option_the_world_has_already(self):
+        taken = {"games", "goal", "triforce_pieces_required", "triforce_pieces_total", "shared_items",
+                 "unified_inventory", "form_logic_credit", "lost_woods_link", "mm_entrances", "cross_entrances",
+                 "cross_entrance_percent", "oot_settings", "mm_settings", "oot_tricks", "start_inventory_from_pool"}
+        self.assertFalse(taken & {o.key for o in self.schema.options})
+
+    def test_every_default_is_one_of_the_options_own_values(self):
+        for option in self.schema.options:
+            if option.kind == "toggle":
+                self.assertIn(option.default, (0, 1), option.key)
+            elif option.kind == "choice":
+                self.assertIn(option.default, [c.value for c in option.choices], option.key)
+            else:
+                self.assertTrue(option.first <= option.default <= option.last, option.key)
+                self.assertEqual((option.default - option.first) % option.step, 0, option.key)
+
+    def test_choices_are_named_for_a_yaml_and_stored_numbers_do_not_repeat(self):
+        for option in self.schema.options:
+            names = [c.name for c in option.choices]
+            self.assertEqual(len(set(names)), len(names), option.key)
+            self.assertEqual(len({c.value for c in option.choices}), len(names), option.key)
+            for name in names:
+                self.assertRegex(name, r"^[a-z0-9_]+$", option.key)
+                self.assertNotEqual(name, "random", option.key)
+
+    def test_a_range_maps_back_to_the_number_the_game_stores(self):
+        for option in (o for o in self.schema.options if o.kind == "range"):
+            stored = [option.to_cvar(v) for v in range(option.first, option.last + 1, option.step)]
+            self.assertEqual(stored, list(range(option.cvar_first, option.cvar_first + len(stored))), option.key)
+
+    def test_a_step_rounds_a_number_down_to_the_step_below(self):
+        stepped = next(o for o in self.schema.options if o.kind == "range" and o.step > 1)
+        self.assertEqual(stepped.to_cvar(stepped.first + stepped.step + 1),
+                         stepped.to_cvar(stepped.first + stepped.step))
+
+    def test_untouched_options_ask_for_exactly_what_empty_blocks_ask_for(self):
+        for game in ("oot", "mm"):
+            self.assertEqual(option_schema.typed_settings(game, self.defaults()), {})
+        request = default_settings(oot_settings=option_schema.settings_block("oot", self.defaults(), {}),
+                                   mm_settings=option_schema.settings_block("mm", self.defaults(), {}))
+        self.assertEqual(request.to_request(7, "s"), default_settings().to_request(7, "s"))
+
+    def test_a_changed_option_writes_its_setting_and_the_raw_block_wins(self):
+        toggle = next(o for o in self.schema.options if o.kind == "toggle" and o.game == "oot")
+        values = {**self.defaults(), toggle.key: 1 - toggle.default}
+        self.assertEqual(option_schema.settings_block("oot", values, {}), {toggle.cvar: 1 - toggle.default})
+        self.assertEqual(option_schema.settings_block("oot", values, {toggle.cvar: toggle.default}),
+                         {toggle.cvar: toggle.default})
+        self.assertEqual(option_schema.settings_block("mm", values, {}), {})
+        self.assertIn("gRandoSettings.X", option_schema.settings_block("oot", values, {"gRandoSettings.X": 3}))
+
+    def test_a_schema_of_another_version_is_refused(self):
+        with self.assertRaises(ValueError):
+            option_schema.parse_schema({"version": 0})
+
+
 class PackagingTest(unittest.TestCase):
     def test_the_apworld_has_one_folder_and_a_loadable_manifest(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -405,7 +534,7 @@ class PackagingTest(unittest.TestCase):
                 names = set(archive.namelist())
                 manifest = json.loads(archive.read("ship2ship/archipelago.json"))
             self.assertTrue(all(name.startswith("ship2ship/") for name in names))
-            for required in ("__init__.py", "data/ids.json", "data/groups.json", "data/shared_families.json",
+            for required in ("__init__.py", "data/ids.json", "data/groups.json", "data/shared_families.json", "data/options_schema.json",
                              "docs/setup_en.md", "docs/en_Ship2Ship.md"):
                 self.assertIn(f"ship2ship/{required}", names)
             self.assertFalse([n for n in names if "__pycache__" in n])

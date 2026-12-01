@@ -56,7 +56,6 @@
     "mm/2s2h/Rando/RemoveItem.cpp",
     "mm/2s2h/Rando/Spoiler/Apply.cpp",
     "mm/2s2h/Rando/StaticData/Checks.cpp",
-    "mm/2s2h/Rando/StaticData/Options.cpp",
     "mm/2s2h/Rando/StaticData/StaticData.h",
     "mm/2s2h/SaveManager/SaveManager.h",
     "mm/2s2h/ShipUtils.cpp",

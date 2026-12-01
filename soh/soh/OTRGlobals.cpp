@@ -5065,6 +5065,77 @@ extern "C" COMBO_EXPORT void SOH_RestoreRandoSettings(const char* json) {
     } catch (...) {}
 }
 
+// ComboShip: the shape of every OOT rando option and trick, for the Archipelago apworld's typed options
+// (comborando --ap-options-schema, scripts/ap/update_options_schema.py). Static data only: names, value texts,
+// defaults and the menu groups, never the live CVars. Display names are Lang keys: headless, Lang::Translate hands
+// the key back, and the script resolves it against soh/assets/custom/lang/en_US.json.
+static const char* Combo_QuestName(RandomizerCheckQuest quest) {
+    switch (quest) {
+        case RCQUEST_VANILLA:
+            return "vanilla";
+        case RCQUEST_MQ:
+            return "mq";
+        default:
+            return "both";
+    }
+}
+
+static nlohmann::json Combo_OptionSchema(const Rando::Option& opt) {
+    nlohmann::json values = nlohmann::json::array();
+    for (size_t i = 0; i < opt.GetOptionCount(); i++)
+        values.push_back(opt.GetOptionText(i));
+    return { { "cvar", opt.GetCVarName() },
+             { "nameKey", opt.GetName() },
+             { "values", values },
+             { "default", opt.GetMenuOptionDefault() } };
+}
+
+static nlohmann::json Combo_GroupSchema(const Rando::OptionGroup& group) {
+    nlohmann::json cvars = nlohmann::json::array();
+    for (const Rando::Option* opt : group.GetOptions()) {
+        if (!opt->GetCVarName().empty())
+            cvars.push_back(opt->GetCVarName());
+    }
+    nlohmann::json subGroups = nlohmann::json::array();
+    for (const Rando::OptionGroup* sub : group.GetSubGroups())
+        subGroups.push_back(sub->GetName());
+    return { { "name", group.GetName() }, { "options", cvars }, { "subGroups", subGroups } };
+}
+
+static nlohmann::json Combo_TrickSchema(const Rando::TrickSetting& trick) {
+    nlohmann::json tags = nlohmann::json::array();
+    for (const Rando::Tricks::Tag tag : trick.GetTags())
+        tags.push_back(Rando::Tricks::GetTagName(tag));
+    return { { "tag", trick.GetNameTag() },
+             { "nameKey", trick.GetName() },
+             { "area", Rando::Tricks::GetAreaName(trick.GetArea()) },
+             { "quest", Combo_QuestName(trick.GetQuest()) },
+             { "difficulty", tags } };
+}
+
+extern "C" COMBO_EXPORT const char* SOH_DumpRandoOptionSchema(void) {
+    static std::string cached;
+    const auto settings = Rando::Settings::GetInstance();
+    nlohmann::json options = nlohmann::json::array();
+    for (const auto& opt : settings->GetAllOptions()) {
+        if (!opt.GetCVarName().empty())
+            options.push_back(Combo_OptionSchema(opt));
+    }
+    nlohmann::json groups = nlohmann::json::array();
+    for (const auto& group : settings->GetOptionGroups()) {
+        if (!group.GetName().empty())
+            groups.push_back(Combo_GroupSchema(group));
+    }
+    nlohmann::json tricks = nlohmann::json::array();
+    for (int i = 0; i < RT_MAX; i++) {
+        const Rando::TrickSetting& trick = settings->GetTrickSetting(static_cast<RandomizerTrick>(i));
+        if (trick.GetCategory() == Rando::OptionCategory::Trick)
+            tricks.push_back(Combo_TrickSchema(trick));
+    }
+    cached = nlohmann::json{ { "options", options }, { "groups", groups }, { "tricks", tricks } }.dump();
+    return cached.c_str();
+}
+
 // ComboShip: the settings-scoped pool prep that SOH_ApplyRandoPlacements depends on (ItemReset
 // iterates allLocations). On generation this runs inside SOH_DumpRandoStaticData; the reload/drop
 // path (which skips the fill) must run it explicitly before applying saved placements.

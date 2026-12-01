@@ -46,6 +46,7 @@
 #include <string>
 #include <vector>
 
+#include "rando/ComboApOptionsSchema.h"
 #include "rando/ComboApTables.h"
 #include "rando/ComboAttempt.h"
 #include "rando/ComboLostWoodsLink.h"
@@ -259,6 +260,7 @@ static int Run(int argc, char** argv) {
     int gamesArg = -1;
     bool oracleMode = false;         // --oracle: the Archipelago oracle protocol on stdin/stdout
     std::string apTablesFile;        // --ap-tables <file>: every item and check, under the AP names
+    std::string apOptionsSchemaFile; // --ap-options-schema <file>: the shape of every setting of both games
     std::string playthroughJsonFile; // --playthrough-json <file>: pass 1's spheres and counts, for scripts
     std::string dumpEntrancesFile;   // full-coop-sync §B1: write MM's entrance graph and exit
     std::string mmEntrancesArg;      // §B1: "off" | "all" | csv of overworld,interior,dungeon,decoupled,mixed
@@ -307,6 +309,8 @@ static int Run(int argc, char** argv) {
             oracleMode = true;
         } else if (a == "--ap-tables" && i + 1 < argc) {
             apTablesFile = argv[++i];
+        } else if (a == "--ap-options-schema" && i + 1 < argc) {
+            apOptionsSchemaFile = argv[++i];
         } else if (a == "--seed" && i + 1 < argc)
             seed = argv[++i];
         else if (a == "--count" && i + 1 < argc)
@@ -341,6 +345,8 @@ static int Run(int argc, char** argv) {
     auto SOH_Dump = Sym<FnDump>(soh, "SOH_DumpRandoStaticData");
     auto MM_Dump = Sym<FnDump>(mm, "MM_DumpRandoStaticData");
     auto SOH_DumpSettings = Sym<FnDump>(soh, "SOH_DumpRandoSettings");
+    auto SOH_DumpOptionSchema = Sym<FnDump>(soh, "SOH_DumpRandoOptionSchema");
+    auto MM_DumpOptionSchema = Sym<FnDump>(mm, "MM_DumpRandoOptionSchema");
     auto MM_DumpSettings = Sym<FnDump>(mm, "MM_DumpRandoSettings");
     auto SOH_RestoreSettings = Sym<FnTakeStr>(soh, "SOH_RestoreRandoSettings");
     auto SOH_PrepContext = Sym<FnVoidV>(soh, "SOH_PrepRandoContext");
@@ -771,8 +777,31 @@ static int Run(int argc, char** argv) {
         return 0;
     };
 
+    // Each game's own option definitions, as one document. Static data: the user's CVars do not reach it.
+    auto writeApOptionsSchema = [&](const std::string& path) {
+        if (!SOH_DumpOptionSchema || !MM_DumpOptionSchema) {
+            std::cerr
+                << "[comborando] --ap-options-schema needs the option-schema exports: rebuild soh.dll / 2ship.dll\n";
+            return 2;
+        }
+        std::string error;
+        const nlohmann::json schema =
+            ComboRando::BuildApOptionsSchema(SOH_DumpOptionSchema(), MM_DumpOptionSchema(), error);
+        if (!error.empty()) {
+            std::cerr << "[comborando] --ap-options-schema failed: " << error << "\n";
+            return 2;
+        }
+        std::ofstream(path, std::ios::trunc) << schema.dump(2);
+        std::cout << "[comborando] AP option schema: " << schema["oot"]["options"].size() << " OoT options, "
+                  << schema["oot"]["tricks"].size() << " tricks, " << schema["mm"]["options"].size()
+                  << " MM options -> " << path << "\n";
+        return 0;
+    };
+
     if (!apTablesFile.empty())
         return writeApTables(apTablesFile);
+    if (!apOptionsSchemaFile.empty())
+        return writeApOptionsSchema(apOptionsSchemaFile);
     if (oracleMode)
         return serveOracle();
 
