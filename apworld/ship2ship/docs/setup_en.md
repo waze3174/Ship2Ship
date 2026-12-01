@@ -4,13 +4,22 @@
 
 - Archipelago 0.6.9 or newer, from source or installed.
 - `ship2ship.apworld`, which every Ship2Ship release has, in the `custom_worlds` folder (or `worlds` for a source
-  checkout). To build it from the source tree: `python -I scripts/ap/pack_apworld.py --out ship2ship.apworld`.
-- The generator pack or a Ship2Ship install. It contains `comborando` next to the two game libraries. No ROMs are
-  needed to generate.
+  checkout). That is all: no Ship2Ship install, no `host.yaml` change and no ROMs.
 
-## Telling Archipelago where comborando is
+## The bundled generator
 
-Open `host.yaml` and set the path in the Ship2Ship section:
+The apworld is about 80 MB because it carries Ship2Ship's generator, `comborando`, with the game libraries it loads, for
+Windows (x86_64), Linux (x86_64) and macOS (Apple silicon). The first generation on a machine extracts the set for
+its system into `ship2ship_cache/<version>-<hash>/<system>` in Archipelago's folder, checks every file against the hash the
+apworld records, and runs it from there. Later generations reuse it; a file that no longer matches is extracted again, and
+you can delete the folder at any time. Two generations at once are fine.
+
+- **Windows** needs the Microsoft Visual C++ Redistributable (x64), which most PCs have.
+- **Linux** needs glibc as new as Ubuntu 24.04's; the other libraries (SDL2, OpenGL's dispatch library and the rest)
+  travel in the set.
+- **macOS** (Apple silicon only): the set is not tested on a Mac yet.
+- **Any other system**, or a Ship2Ship install you would rather use: set the path in `host.yaml`. It is optional and wins
+  when set. Without it, a system with no bundled set gets an error that names the system and this setting.
 
 ```yaml
 ship2ship_options:

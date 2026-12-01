@@ -104,19 +104,15 @@ randomizer. Items other players find for you arrive in either game, and the chec
 
 1. **Get the world.** Every release has `ship2ship.apworld` and `Ship2Ship.yaml`, the player template. Put the apworld
    in the `custom_worlds` folder of your Archipelago install. Generating needs Archipelago 0.6.9 or newer.
-2. **Tell Archipelago where Ship2Ship is.** Open Archipelago's `host.yaml` and set the path of `comborando`, which sits
-   in the Ship2Ship folder next to the game libraries (on Linux, run the AppImage once with `--appimage-extract` and use
-   the `comborando` in `squashfs-root/usr/bin`):
-
-   ```yaml
-   ship2ship_options:
-     comborando_path: C:/Ship2Ship/comborando.exe
-   ```
-
+2. **That is all generating needs.** The apworld (about 80 MB) carries Ship2Ship's generator, `comborando`, with the game
+   libraries it loads, for Windows (x86_64), Linux (x86_64) and macOS (Apple silicon). The first generation extracts
+   the set for your system into `ship2ship_cache` in the Archipelago folder and runs it from there. You need no Ship2Ship
+   install, no `host.yaml` change and no ROMs. On a system with no bundled set the error says so and names the
+   override: `comborando_path` under `ship2ship_options` in `host.yaml`, set to the `comborando` of a Ship2Ship install,
+   which also takes precedence if you set it on a system that has a set.
 3. **Generate** as for any Archipelago game, with the release's `Ship2Ship.yaml` (or one from "Generate Template
-   Options") filled in. Generating
-   starts `comborando`, so it happens on a machine that has Ship2Ship, and takes a few minutes per Ship2Ship slot. No ROMs
-   are needed to generate. The result can be hosted on archipelago.gg or run on your own server.
+   Options") filled in. It takes a few minutes per Ship2Ship slot. The result can be hosted on archipelago.gg or run on
+   your own server; the host needs only the generated zip.
 4. **Load your slot's seed.** The output has `AP_<seed>_P<n>_<slot>.ship2ship.json`. In Ship2Ship, drop it on the window or
    use Combo > Randomizer > Load seed file..., then start a new Randomizer file. On the file select, an Archipelago file
    carries an "AP" badge in place of its mode label.

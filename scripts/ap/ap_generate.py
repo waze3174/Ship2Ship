@@ -1,6 +1,7 @@
 """Generate Ship2Ship slots with Archipelago's own Generate.py and check what comes out. CI runs this; it needs a
-comborando with its game libraries beside it, an Archipelago checkout with the packed apworld in custom_worlds/ and a
-host.yaml that points ship2ship_options.comborando_path at comborando.
+comborando with its game libraries beside it (for the playthrough check), and an Archipelago checkout with the packed
+apworld in custom_worlds/. Generation itself uses the generator bundled in the apworld, or a host.yaml that points
+ship2ship_options.comborando_path at comborando.
 
   ap_generate.py --ap-root <Archipelago> --comborando <comborando> --work <folder> [--cases solo,plando]
         the short suite: solo, with APQuest, two Ship2Ship slots, an item link, start inventory from pool, item plando

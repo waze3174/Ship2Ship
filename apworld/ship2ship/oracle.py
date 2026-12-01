@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, FrozenSet, Mapping, Sequence, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Mapping, Optional, Sequence, Tuple
 
 from .tables import CROSS_ENTRANCE_KEYS, MM, MM_ENTRANCE_KEYS, OOT
 
@@ -82,20 +82,21 @@ class OracleClient:
 class OracleProcess(OracleClient):
     """A comborando child process. It exits when its stdin closes; stderr goes to a file for the failure message."""
 
-    def __init__(self, command: Sequence[str], working_directory: str):
+    def __init__(self, command: Sequence[str], working_directory: str, environment: Optional[Mapping[str, str]] = None):
         self._log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
         try:
             self.process = subprocess.Popen(list(command), cwd=working_directory, stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=self._log, text=True, encoding="utf-8",
-                                            bufsize=1)
+                                            bufsize=1, env=environment)
         except OSError as error:
             self._log.close()
             raise OracleError(f"could not start {command[0]}: {error}")
         super().__init__(self.process.stdin, self.process.stdout, self._log_tail)
 
     @classmethod
-    def start(cls, comborando: str, working_directory: str) -> "OracleProcess":
-        process = cls([comborando, ORACLE_ARGUMENT], working_directory)
+    def start(cls, comborando: str, working_directory: str,
+              environment: Optional[Mapping[str, str]] = None) -> "OracleProcess":
+        process = cls([comborando, ORACLE_ARGUMENT], working_directory, environment)
         try:
             process.check_protocol()
         except OracleError:
