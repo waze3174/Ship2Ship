@@ -3404,6 +3404,18 @@ the games' own option definitions so the two cannot drift. Mostly combo-owned (`
   own tables in `Menu.cpp`. `comborando --ap-options-schema` fails when an option has no entry, so a new MM option
   cannot reach the apworld unnamed.
 
+- **`mm/2s2h/Rando/StartingItems.cpp`, `mm/2s2h/Rando/StaticData/Items.cpp`, `mm/2s2h/Rando/StaticData/StaticData.h`** - the default kit
+  (`StaticData::DefaultStartingItems`, was a literal in `GetStartingItemsFromConfig`) is named once, so the config reader
+  and the schema dump share it. `OptionSchema.cpp` adds the starting-items list to the dump: the kit and every item the
+  menu offers for the list, with how many of it the menu lets a player add.
+- **Starting items (0.3.1).** Majora's Mask's starting list is a JSON array in the config (null emptied, absent the kit),
+  not an option, so the apworld carries it as `mm_starting_items`, a counter ({item spoiler name: how many}, an
+  `OptionCounter` with `valid_keys`, so the Options Creator draws it) whose default is the kit. The oracle is always sent
+  the list as `gRando.StartingItems` (the one list `clean_game_settings` allows), in the menu's order, because
+  `MM_RestoreRandoSettings` leaves the configuration's list alone when the request has none, and the bundled generator's
+  cache folder keeps the list an earlier run wrote. A count above what the menu allows is refused. The YAML export
+  writes it from the config (the same place the game reads): absent or the kit writes nothing, null or `[]` writes `{}`.
+
 **On future merges:** a new MM option in `Options.cpp` needs a row in `OptionSchema.cpp`. A new OoT option needs nothing
 but its English name in `soh/assets/custom/lang/en_US.json`. Either way, run `scripts/ap/update_options_schema.py
 --write` and commit `apworld/ship2ship/data/options_schema.json`; CI fails on a stale file.
