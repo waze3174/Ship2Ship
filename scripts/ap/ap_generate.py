@@ -55,6 +55,8 @@ PRESETS = {
     "mm_entrances": {"mm_entrances": ["overworld", "interior", "dungeon", "decoupled", "mixed"]},
     "hunt": {"goal": "triforce_hunt", "triforce_pieces_required": 10, "triforce_pieces_total": 14},
     "lwl_off": {"lost_woods_link": False},
+    "mm_start": {"starting_game": "majoras_mask"},
+    "random_start": {"starting_game": "random"},
 }
 
 
@@ -93,6 +95,10 @@ def short_suite():
             "start_inventory_from_pool": {"Progressive Hookshot (OoT)": 1}})}, {}),
         "plando": ({"Plando.yaml": ship2ship_yaml("Plando", {"plando_items": [plando]})},
                    {"playthrough": True, "plando": (plando["item"], MIDO_CHESTS)}),
+        "mm-start": ({"Termina.yaml": ship2ship_yaml("Termina", PRESETS["mm_start"])},
+                     {"playthrough": True, "starting_game": ("MM",)}),
+        "random-start": ({"Either.yaml": ship2ship_yaml("Either", PRESETS["random_start"])},
+                         {"playthrough": True, "starting_game": ("OOT", "MM")}),
     }
 
 
@@ -179,6 +185,11 @@ def check_ship2ship_slot(slot, info, multidata, bundle, comborando, expect, repo
     report.append(f"slot {slot} '{info.name}': slot_data seed {len(slot_data['seed'])} chars "
                   f"({slot_data['seed_json_bytes']} bytes of JSON), {len(others)} other-player items, "
                   f"effective {json.dumps(slot_data['effective'], sort_keys=True)[:160]}")
+    if "starting_game" in expect:
+        started = from_slot_data.get("startingGame")
+        if started not in expect["starting_game"]:
+            raise ChecksFailed(f"slot {slot}: the file starts in {started}, expected one of {expect['starting_game']}")
+        report.append(f"slot {slot}: the file starts in {started}")
     if expect.get("other_items") and not others:
         raise ChecksFailed(f"slot {slot}: expected other players' items in this slot, found none")
     if expect.get("playthrough"):
