@@ -1417,17 +1417,20 @@ static FnReleaseChecks MM_ReleaseRemainingChecks = nullptr;
 typedef int (*FnReleaseForeignChecks)(int);
 static FnReleaseForeignChecks SOH_ReleaseForeignChecks = nullptr;
 static FnReleaseForeignChecks MM_ReleaseForeignChecks = nullptr;
+// Every remaining check of a game, with no notification of its own, whichever game is played (argument: the slot): the
+// "both bosses" release.
+static FnReleaseForeignChecks SOH_ReleaseAllRemainingChecks = nullptr;
+static FnReleaseForeignChecks MM_ReleaseAllRemainingChecks = nullptr;
 // Catching an Archipelago file up with the server: the named checks (a JSON array of the game's own check names) are
 // marked obtained and their items given. Returns how many it marked and, in the last argument, how many items it
 // gave; ComboRelease::kCannotRelease when the game holds no rando save for the slot.
 typedef int (*FnReleaseNamedChecks)(const char* namesJson, int fileNum, int* itemsGiven);
 static FnReleaseNamedChecks SOH_ReleaseNamedChecks = nullptr;
 static FnReleaseNamedChecks MM_ReleaseNamedChecks = nullptr;
-static int (*SOH_ComboReleaseOnBossKillEnabled)(void) = nullptr;
+static int (*SOH_ComboReleaseOnBossKillMode)(void) = nullptr; // ComboRelease::Mode
 static bool g_comboReleased[2] = { false, false };
 static std::atomic<bool> g_releasePending[2] = {};
-// The notice that the release is off in an Archipelago file was shown for this game of the loaded slot.
-static bool g_apReleaseNoticeShown[2] = { false, false };
+static std::atomic<bool> g_releaseBothPending{ false }; // both bosses are beaten: release both games
 // A released game whose collecting half (Combo_CollectReleasedGame) is still to run for the loaded slot: set by the
 // release, and at slot load for a game released before (by a build without the collecting half, or with the other
 // game's save absent). Repeating it is cheap: the collector finds nothing left.
@@ -1490,6 +1493,13 @@ static void PushComboGames(ComboRando::ComboGames games) {
         MM_SetComboGames(static_cast<int>(games));
 }
 // The run is complete: both final bosses, or the played game's in a solo seed.
+// The games the loaded slot's seed plays.
+static const bool* Combo_GamesInSeed() {
+    static bool inSeed[2];
+    inSeed[0] = g_comboGames != ComboRando::COMBO_GAMES_MM;
+    inSeed[1] = g_comboGames != ComboRando::COMBO_GAMES_OOT;
+    return inSeed;
+}
 static bool ComboBossesComplete(const bool completion[2]) {
     if (g_comboGames == ComboRando::COMBO_GAMES_OOT)
         return completion[0];
@@ -3264,7 +3274,7 @@ static void LoadComboCompletion(int slot) {
     g_comboCompletion[0] = g_comboCompletion[1] = false;
     g_comboReleased[0] = g_comboReleased[1] = false;
     g_releasePending[0] = g_releasePending[1] = false;
-    g_apReleaseNoticeShown[0] = g_apReleaseNoticeShown[1] = false;
+    g_releaseBothPending = false;
     g_collectPending[0] = g_collectPending[1] = false;
     g_comboCompletionSlot = slot;
     g_comboTriforceDone = false;
@@ -3503,29 +3513,13 @@ static void SaveComboReleased(int slot) {
     FlushContainer(slot);
 }
 
-// An Archipelago file never releases on a boss kill. Opening a check is what reports it to the server, so a release
-// would send every location of the game, other players' items included, ahead of the goal and whatever release rule the
-// room's host chose; and the collecting half would collect the other game's checks that hold other players' items too.
-// The server releases a finished slot's remaining items by its own rule. Says so once per game and file.
-static void Combo_NoteReleaseOffInApFile(int game) {
-    if (g_apReleaseNoticeShown[game])
-        return;
-    g_apReleaseNoticeShown[game] = true;
-    ComboLog::Info() << "[ComboShip] A final boss fell in an Archipelago file (game=" << game
-                     << "): not releasing its checks. Release on boss kill is off here, because it would send other "
-                        "players' items ahead of the goal; the server releases by the room's own rule.";
-    ComboAnchor::Toast("Release on boss kill", "is off in Archipelago files", "", nullptr);
-}
-
 // Releases a game's uncollected checks to the player, once per slot (combo/ComboRelease.h). The one entry point for a
-// boss kill; it refuses in an Archipelago file (Combo_NoteReleaseOffInApFile). `game` is being
-// played (GameId convention, 0 = OOT, 1 = MM): its giver runs on this thread, and the items for the other game go
-// through the cross-game delivery. The collecting half follows on the next tick (Combo_DrainReleaseCollect). Returns
-// how many checks were released, or ComboRelease::kCannotRelease.
+// per-game boss kill. `game` is being played (GameId convention, 0 = OOT, 1 = MM): its giver runs on this thread, and
+// the items for the other game go through the cross-game delivery. In an Archipelago file the checks are marked
+// obtained like any other, so the client sends them. The collecting half follows on the next tick
+// (Combo_DrainReleaseCollect). Returns how many checks were released, or ComboRelease::kCannotRelease.
 static int Combo_ReleaseGameChecks(int game, const char* reason) try {
     const FnReleaseChecks release = Combo_ReleaseGiver(game);
-    if (Combo_ApFileLoaded())
-        return ComboRelease::kCannotRelease; // the server owns the release rules (Combo_NoteReleaseOffInApFile)
     if (release == nullptr || !ComboIsValidSlot(g_comboCompletionSlot) || g_comboReleased[game] ||
         g_activeMode.IsVanilla())
         return ComboRelease::kCannotRelease;
@@ -3552,16 +3546,66 @@ static int Combo_ReleaseGameChecks(int game, const char* reason) try {
     return ComboRelease::kCannotRelease;
 }
 
+// The "both bosses" release (ComboRelease::Mode::kBothBosses): every remaining check of each game still to release, in
+// one go and silent, whichever game is played, and one notification for the lot. Both games' saves are resident (the
+// drain waits for MM's). Returns how many checks were released, or ComboRelease::kCannotRelease when none could be.
+static int Combo_ReleaseBothGames(const char* reason) try {
+    const FnReleaseForeignChecks releaseAll[2] = { SOH_ReleaseAllRemainingChecks, MM_ReleaseAllRemainingChecks };
+    if (!ComboIsValidSlot(g_comboCompletionSlot) || g_activeMode.IsVanilla())
+        return ComboRelease::kCannotRelease;
+    const bool bossBeaten[2] = { g_comboCompletion[0], g_comboCompletion[1] };
+    const ComboRelease::Plan plan =
+        ComboRelease::PlanRelease(ComboRelease::Mode::kBothBosses, 0, bossBeaten, g_comboReleased, Combo_GamesInSeed());
+    int total = 0;
+    bool any = false;
+    {
+        const SaveBatchGuard ootSaves(SOH_ComboSaveBatchBegin, SOH_ComboSaveBatchEnd);
+        const SaveBatchGuard mmSaves(MM_ComboSaveBatchBegin, MM_ComboSaveBatchEnd);
+        for (int game = 0; game < 2; ++game) {
+            if (!plan.release[game] || releaseAll[game] == nullptr)
+                continue;
+            const int released = releaseAll[game](g_comboCompletionSlot);
+            if (released == ComboRelease::kCannotRelease)
+                continue;
+            total += released;
+            any = true;
+            g_comboReleased[game] = true;
+            g_collectPending[game] = true;
+        }
+    }
+    if (!any)
+        return ComboRelease::kCannotRelease;
+    SaveComboReleased(g_comboCompletionSlot);
+    ComboAnchor::Toast("Released", ComboRelease::ReleasedCount(total).c_str(), "from both games", nullptr);
+    ComboLog::Info() << "[ComboShip] Released " << total << " checks of both games slot=" << g_comboCompletionSlot
+                     << " (" << reason << ")";
+    return total;
+} catch (const std::exception& e) {
+    ComboLog::Error() << "[ComboShip] Combo_ReleaseBothGames threw: " << e.what();
+    return ComboRelease::kCannotRelease;
+} catch (...) {
+    ComboLog::Error() << "[ComboShip] Combo_ReleaseBothGames threw a non-std exception";
+    return ComboRelease::kCannotRelease;
+}
+
 // The release is queued, not run: a boss reports its death from inside its own cutscene, and items given there would
 // land mid-frame. Per-frame, on the played game's thread (Combo_SharedTick), this runs it between frames, once the
 // other game's save is resident to take its half of the items (a one-game seed has no other half).
 static void Combo_DrainBossRelease() {
     const int game = ComboAnchor::sActiveGame.load();
-    if ((game != 0 && game != 1) || !g_releasePending[game])
+    if (game != 0 && game != 1)
+        return;
+    const bool both = g_releaseBothPending;
+    if (!both && !g_releasePending[game])
         return;
     if (g_comboCompletionSlot < 0 ||
         (!ComboRando::ComboGamesSolo(g_comboGames) && g_MmSaveInMemorySlot != g_comboCompletionSlot))
         return;
+    if (both) {
+        g_releaseBothPending = false;
+        Combo_ReleaseBothGames("both final bosses defeated");
+        return;
+    }
     g_releasePending[game] = false;
     Combo_ReleaseGameChecks(game, "final boss defeated");
 }
@@ -3630,12 +3674,16 @@ static int Combo_OnFinalBossDefeated(int game, int fileNum) {
                          << " complete=" << ComboBossesComplete(g_comboCompletion)
                          << " games=" << ComboRando::ComboGamesKey(g_comboGames);
     }
-    // Like the completion above, this is reported again on each frame of the fade; a release already made ends it.
-    if (!g_activeMode.IsVanilla() && !g_comboReleased[game] && SOH_ComboReleaseOnBossKillEnabled &&
-        SOH_ComboReleaseOnBossKillEnabled() != 0) {
-        if (Combo_ApFileLoaded())
-            Combo_NoteReleaseOffInApFile(game);
-        else
+    // Like the completion above, this is reported again on each frame of the fade; a release already made ends it. The
+    // record of which bosses are down (combo.completion) and which games are released (combo.released) is the saved
+    // container's, so a reload between the two kills changes nothing.
+    if (!g_activeMode.IsVanilla() && SOH_ComboReleaseOnBossKillMode) {
+        const ComboRelease::Mode mode = ComboRelease::ModeOf(SOH_ComboReleaseOnBossKillMode());
+        const ComboRelease::Plan plan =
+            ComboRelease::PlanRelease(mode, game, g_comboCompletion, g_comboReleased, Combo_GamesInSeed());
+        if (mode == ComboRelease::Mode::kBothBosses && (plan.release[0] || plan.release[1]))
+            g_releaseBothPending = true;
+        else if (mode == ComboRelease::Mode::kPerGame && plan.release[game])
             g_releasePending[game] = true;
     }
     return (g_activeMode.IsBackToBack() || ComboBossesComplete(g_comboCompletion)) ? 1 : 0;
@@ -6058,11 +6106,13 @@ int main(int argc, char** argv) {
     SOH_SetComboMirrorStart = (void (*)(uint32_t))GetSym(sohModule, "SOH_SetComboMirrorStart");
     SOH_BottleShelfGetState = (FnShelfGet)GetSym(sohModule, "SOH_BottleShelfGetState");
     SOH_ComboSharedHealthEnabled = (int (*)(void))GetSym(sohModule, "SOH_ComboSharedHealthEnabled");
-    SOH_ComboReleaseOnBossKillEnabled = (int (*)(void))GetSym(sohModule, "SOH_ComboReleaseOnBossKillEnabled");
+    SOH_ComboReleaseOnBossKillMode = (int (*)(void))GetSym(sohModule, "SOH_ComboReleaseOnBossKillMode");
     SOH_ReleaseRemainingChecks = (FnReleaseChecks)GetSym(sohModule, "SOH_ReleaseRemainingChecks");
     MM_ReleaseRemainingChecks = (FnReleaseChecks)GetSym(mmModule, "MM_ReleaseRemainingChecks");
     SOH_ReleaseForeignChecks = (FnReleaseForeignChecks)GetSym(sohModule, "SOH_ReleaseForeignChecks");
     MM_ReleaseForeignChecks = (FnReleaseForeignChecks)GetSym(mmModule, "MM_ReleaseForeignChecks");
+    SOH_ReleaseAllRemainingChecks = (FnReleaseForeignChecks)GetSym(sohModule, "SOH_ReleaseAllRemainingChecks");
+    MM_ReleaseAllRemainingChecks = (FnReleaseForeignChecks)GetSym(mmModule, "MM_ReleaseAllRemainingChecks");
     SOH_ReleaseNamedChecks = (FnReleaseNamedChecks)GetSym(sohModule, "SOH_ReleaseNamedChecks");
     MM_ReleaseNamedChecks = (FnReleaseNamedChecks)GetSym(mmModule, "MM_ReleaseNamedChecks");
     SOH_ComboHealthGetState = (FnShelfGet)GetSym(sohModule, "SOH_ComboHealthGetState");

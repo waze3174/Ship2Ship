@@ -205,10 +205,20 @@ bool ReleaseCheck(RandomizerCheck rc) {
     return worldPickupSpent;
 }
 
+// Another player's item (Archipelago) is also the foreign sentinel. A release of Majora's Mask collects only this
+// slot's own Majora's Mask items from OOT: the other players' items are not ours to send.
+bool HoldsOtherPlayersItem(RandomizerCheck rc) {
+    const ComboRando::ForeignItem* foreign =
+        OOT_LookupForeign(gSaveContext.fileNum, Rando::StaticData::GetLocation(rc)->GetName());
+    return foreign != nullptr && foreign->ap;
+}
+
 // A remaining check holding a Majora's Mask item: what a release of Majora's Mask collects from OOT.
 bool IsRemainingForeign(RandomizerCheck rc) {
     return IsRemaining(rc) &&
-           Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet() == RG_COMBO_FOREIGN;
+           ComboRelease::CollectedWithTheReleasedGame(
+               Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet() == RG_COMBO_FOREIGN,
+               HoldsOtherPlayersItem(rc));
 }
 
 // The checks `wanted` picks.
@@ -272,18 +282,8 @@ int MarkShownRowsCollected() {
     return marked;
 }
 
-} // namespace
-
-extern "C" COMBO_EXPORT int SOH_ComboReleaseOnBossKillEnabled(void) {
-    return CVarGetInteger(ComboRelease::kSettingCVar, 0) != 0 ? 1 : 0;
-}
-
-// Releases every uncollected shuffled OOT check to the player. Returns how many, or ComboRelease::kCannotRelease when
-// no rando save is loaded. One save for the lot (SaveBatch); the tracker marks them collected.
-extern "C" COMBO_EXPORT int SOH_ReleaseRemainingChecks(void) try {
-    if (!IS_RANDO || !GameInteractor::IsSaveLoaded()) {
-        return ComboRelease::kCannotRelease;
-    }
+// Releases every remaining shuffled check and marks the tracker rows the release counts. Returns how many checks.
+int ReleaseAllRemaining() {
     std::vector<RandomizerCheck> released;
     int shownRows = 0;
     {
@@ -298,16 +298,48 @@ extern "C" COMBO_EXPORT int SOH_ReleaseRemainingChecks(void) try {
     if (gComboSharedChanged != nullptr) {
         gComboSharedChanged(kOotGameId, gSaveContext.fileNum);
     }
-    const int count = static_cast<int>(released.size());
+    SPDLOG_INFO("[ComboShip] OOT release: released {} checks, marked {} more tracker rows collected", released.size(),
+                shownRows);
+    return static_cast<int>(released.size());
+}
+
+} // namespace
+
+// The release setting's value (ComboRelease::Mode): 0 off, 1 per game, 2 both bosses.
+extern "C" COMBO_EXPORT int SOH_ComboReleaseOnBossKillMode(void) {
+    return static_cast<int>(ComboRelease::ModeOf(CVarGetInteger(ComboRelease::kSettingCVar, 0)));
+}
+
+// Releases every uncollected shuffled OOT check to the player. Returns how many, or ComboRelease::kCannotRelease when
+// no rando save is loaded. One save for the lot (SaveBatch); the tracker marks them collected.
+extern "C" COMBO_EXPORT int SOH_ReleaseRemainingChecks(void) try {
+    if (!IS_RANDO || !GameInteractor::IsSaveLoaded()) {
+        return ComboRelease::kCannotRelease;
+    }
+    const int count = ReleaseAllRemaining();
     Notification::Emit({ .message = ComboRelease::ReleasedMessage(count), .suffix = ComboRelease::kOotName });
-    SPDLOG_INFO("[ComboShip] SOH_ReleaseRemainingChecks: released {} checks, marked {} more tracker rows collected",
-                count, shownRows);
     return count;
 } catch (const std::exception& e) {
     SPDLOG_ERROR("[ComboShip] SOH_ReleaseRemainingChecks threw: {}", e.what());
     return ComboRelease::kCannotRelease;
 } catch (...) {
     SPDLOG_ERROR("[ComboShip] SOH_ReleaseRemainingChecks threw a non-std exception");
+    return ComboRelease::kCannotRelease;
+}
+
+// The same release with no notification, for the launcher's "both bosses" release, which says it once for both games.
+// OOT may be the dormant game (no play state): like the collecting half below, it needs only the launcher's slot.
+// Returns how many checks, or ComboRelease::kCannotRelease when OOT holds no rando save for `fileNum`.
+extern "C" COMBO_EXPORT int SOH_ReleaseAllRemainingChecks(int fileNum) try {
+    if (!IS_RANDO || gSaveContext.fileNum != fileNum) {
+        return ComboRelease::kCannotRelease;
+    }
+    return ReleaseAllRemaining();
+} catch (const std::exception& e) {
+    SPDLOG_ERROR("[ComboShip] SOH_ReleaseAllRemainingChecks threw: {}", e.what());
+    return ComboRelease::kCannotRelease;
+} catch (...) {
+    SPDLOG_ERROR("[ComboShip] SOH_ReleaseAllRemainingChecks threw a non-std exception");
     return ComboRelease::kCannotRelease;
 }
 

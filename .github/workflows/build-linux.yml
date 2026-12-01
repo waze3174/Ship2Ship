@@ -144,6 +144,13 @@ jobs:
       # The Randomizer tab's Archipelago YAML export against the apworld's option schema (compiled in): the slot name's
       # rules, the file name and what each menu setting becomes. Pure header code; the same executable feeds the round-trip
       # test below.
+      # The release-on-boss-kill setting's rules: which games a kill releases per mode, across a reload; what the collecting
+      # half leaves alone in an Archipelago seed. Pure header code.
+      - name: Release unit tests (comboReleaseTest)
+        run: |
+          cmake --build build-cmake --target comboReleaseTest -j 4
+          ./build-cmake/combo/comboReleaseTest
+
       - name: Archipelago YAML export unit tests (comboApYamlExportTest)
         run: |
           cmake --build build-cmake --target comboApYamlExportTest -j 4

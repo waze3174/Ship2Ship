@@ -3060,8 +3060,15 @@ Hooks:
 Owner, 2026-11-25: "during a rando, if a game (MM or OoT)'s boss is beaten (majora's or Ganon) that game's checks are
 released and given to the player (and later, the AP)."
 
-**The setting.** `gCombo.ReleaseOnBossKill`, off by default, a checkbox in the combo menu's Randomizer panel, under
-Goal. It is a play-time CVar, not a seed setting: no seed field, no format change, no `COMBO_RELEASE_VERSION` change,
+**The setting.** `gCombo.ReleaseOnBossKill`, off by default, a combo box in the combo menu's Randomizer panel, under
+Goal, with three values (Ship2Ship 0.3.1; it was a checkbox, so 0 and 1 keep their meaning): 0 Off; 1 Per game, as
+described here; 2 Both bosses, where nothing is released until both Ganon and Majora are beaten, and then every remaining
+check of both games is, in one go and silent, with one notification for the lot (`Combo_ReleaseBothGames`, through
+`SOH_ReleaseAllRemainingChecks` and `MM_ReleaseAllRemainingChecks`, which need only the launcher's slot, so the dormant game
+is released too). The rules are in `combo/ComboRelease.h` (`PlanRelease`, unit-tested by `comboReleaseTest`); the record
+they read is the container's `combo.completion` (which bosses are down) and `combo.released` (which games are released),
+both saved already, so a save made between the two kills works after a reload and nothing is released twice. A one-game seed
+needs its own boss only. It is a play-time CVar, not a seed setting: no seed field, no format change, no `COMBO_RELEASE_VERSION` change,
 so a seed already in play has it. It sits outside `gCombo.Rando.*` on purpose (that prefix is seed-bound, applied only
 at the file select); `combo/ComboPresetScope.h` already carries it as a preset key through the `gCombo.` prefix.
 
@@ -3109,15 +3116,15 @@ checks, so no check anywhere holds an item of a finished game and both trackers 
 - The items the collect gives are save-direct gives, which poke no Shared Items reconcile on OoT's side, so the launcher
   arms one (`g_sharedReconcilePending`).
 
-**Archipelago (decision 2026-12-01: off in Archipelago files).** The client reports every obtained check
-(`ObtainedLocations`), and a release marks them all obtained, so in an Archipelago file a release would send every
-location of the game to the server, the ones that hold other players' items included, at the first boss and ahead of
-whatever release rule the room's host chose (`release_mode`; manual `!release` is refused before the goal in the
-default mode). Worse, the collecting half takes the other game's checks by the foreign-item sentinel, which in an
-Archipelago seed is also what another player's item is: killing Majora would send every Ocarina of Time check that holds
-another player's item. So `Combo_OnFinalBossDefeated` queues no release when the loaded file is an Archipelago file,
-`Combo_ReleaseGameChecks` refuses there too, and the player gets one notification and a log line ("Release on boss kill
-is off in Archipelago files"). The server releases a finished slot's remaining items by its own rule.
+**Archipelago (owner, 2026-12-01: it is a setting, not our call).** The setting works in Archipelago files like any other.
+The client reports every obtained check (`ObtainedLocations`), and a release marks them obtained, so the checks of the
+released game are sent to the server and other players get their items; the room's own release rules are not ours to
+second-guess. One thing is different there: the collecting half takes the other game's checks by the foreign-item
+sentinel, which in an Archipelago seed is also what another player's item is. It now leaves those alone
+(`ComboRelease::CollectedWithTheReleasedGame`, with `HoldsOtherPlayersItem` in each game), so beating Majora per game does
+not send the Ocarina of Time checks that hold another player's items; only this slot's own Majora's Mask items there are
+collected. A normal combo seed has no `ap` entries, so it behaves as before. Both bosses releases every remaining check of
+both games, other players' items included, which is the point of that mode.
 
 **Idempotence.** The container holds `combo.released = {"oot": bool, "mm": bool}`, set after a release and read back
 with the completion on every file load (`LoadComboCompletion`). A new key in the existing `combo` section: no save

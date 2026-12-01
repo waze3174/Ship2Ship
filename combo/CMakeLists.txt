@@ -256,6 +256,12 @@ add_executable(comboApYamlExportTest EXCLUDE_FROM_ALL tests/ComboApYamlExportTes
 target_include_directories(comboApYamlExportTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(comboApYamlExportTest PRIVATE nlohmann_json::nlohmann_json combo_ap_options_schema_data)
 
+# Unit tests for the release-on-boss-kill setting's rules (ComboRelease.h): which games a kill releases per mode, across a
+# reload, and what the collecting half leaves alone in an Archipelago seed. Header code, no game DLL. Build with
+# `cmake --build <dir> --target comboReleaseTest`, then run the exe.
+add_executable(comboReleaseTest EXCLUDE_FROM_ALL tests/ComboReleaseTest.cpp)
+target_include_directories(comboReleaseTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+
 # Unit tests for the cross-game playthrough walk and the requiredness pare-down (ComboPlaythrough.h) against fake logic
 # oracles: header code, no game DLL. Build with `cmake --build <dir> --target comboPlaythroughTest`, then run the exe.
 add_executable(comboPlaythroughTest EXCLUDE_FROM_ALL tests/ComboPlaythroughTest.cpp)

@@ -1847,20 +1847,29 @@ void ComboMenu::DrawComboPanel() {
     }
     {
         // Play-time, not seed-bound: it works on a seed already in play, and applies from the next boss kill.
-        bool releaseOnBoss = CVarGetInteger(ComboRelease::kSettingCVar, 0) != 0;
-        ComboRando::ComboMenu_PushCheckbox(goalTheme);
-        if (ImGui::Checkbox("Release a game's checks when its boss falls", &releaseOnBoss)) {
-            CVarSetInteger(ComboRelease::kSettingCVar, releaseOnBoss ? 1 : 0);
-            if (auto ctx = Ship::Context::GetRawInstance(); ctx && ctx->GetWindow() && ctx->GetWindow()->GetGui())
-                ctx->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+        static const char* kReleaseModes[ComboRelease::kModeCount] = { "Off", "Per game", "Both bosses" };
+        const int releaseMode = static_cast<int>(ComboRelease::ModeOf(CVarGetInteger(ComboRelease::kSettingCVar, 0)));
+        ImGui::Text("Release checks when a boss falls");
+        ImGui::SetNextItemWidth(260.0f);
+        ComboRando::ComboMenu_PushCombobox(goalTheme);
+        if (ImGui::BeginCombo("##releaseonbosskill", kReleaseModes[releaseMode])) {
+            for (int i = 0; i < ComboRelease::kModeCount; ++i) {
+                if (ImGui::Selectable(kReleaseModes[i], i == releaseMode)) {
+                    CVarSetInteger(ComboRelease::kSettingCVar, i);
+                    if (auto ctx = Ship::Context::GetRawInstance();
+                        ctx && ctx->GetWindow() && ctx->GetWindow()->GetGui())
+                        ctx->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+                }
+            }
+            ImGui::EndCombo();
         }
-        ComboRando::ComboMenu_PopCheckbox();
-        ImGui::SameLine();
-        ImGui::TextDisabled("Beating Ganon gives you every Ocarina of Time check you have not collected; beating\n"
-                            "Majora does the same for Majora's Mask. All at once, no cutscenes: the tracker marks\n"
-                            "them collected and one notification counts them. Items for the other game are sent\n"
-                            "over, traps are skipped. Works on any seed; once per game and file. Off in Archipelago\n"
-                            "files: the server releases by its own rule.");
+        ComboRando::ComboMenu_PopCombobox();
+        ImGui::TextDisabled("Per game: beating Ganon gives you every Ocarina of Time check you have not collected;\n"
+                            "beating Majora does the same for Majora's Mask. Both bosses: nothing is released until\n"
+                            "both are beaten, then both games' checks are. All at once, no cutscenes: the tracker\n"
+                            "marks them collected and one notification counts them. Items for the other game are\n"
+                            "sent over, traps are skipped. Works on any seed, Archipelago files included, where the\n"
+                            "checks count as opened and are sent to the server. Once per game and file.");
     }
     ImGui::Separator();
 

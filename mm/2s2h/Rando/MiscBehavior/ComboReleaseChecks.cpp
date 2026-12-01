@@ -36,17 +36,22 @@ bool IsRemaining(const RandoSaveCheck& check) {
     return check.shuffled && !check.obtained && !check.eligible;
 }
 
-// A remaining check holding an Ocarina of Time item: what a release of Ocarina of Time collects from MM.
-bool IsRemainingForeign(const RandoSaveCheck& check) {
-    return IsRemaining(check) && check.randoItemId == RI_COMBO_FOREIGN;
-}
-
 bool IsRemainingCheck(RandoCheckId rc) {
     return IsRemaining(RANDO_SAVE_CHECKS[rc]);
 }
 
+// Another player's item (Archipelago) is also the foreign sentinel. A release of Ocarina of Time collects only this
+// slot's own Ocarina of Time items from MM: the other players' items are not ours to send.
+bool HoldsOtherPlayersItem(RandoCheckId rc) {
+    const ComboRando::ForeignItem* foreign = Rando::MiscBehavior::MM_LookupForeign(rc);
+    return foreign != nullptr && foreign->ap;
+}
+
+// A remaining check holding an Ocarina of Time item of this slot: what a release of Ocarina of Time collects from MM.
 bool IsRemainingForeignCheck(RandoCheckId rc) {
-    return IsRemainingForeign(RANDO_SAVE_CHECKS[rc]);
+    return IsRemaining(RANDO_SAVE_CHECKS[rc]) &&
+           ComboRelease::CollectedWithTheReleasedGame(RANDO_SAVE_CHECKS[rc].randoItemId == RI_COMBO_FOREIGN,
+                                                      HoldsOtherPlayersItem(rc));
 }
 
 void MarkCollected(RandoSaveCheck& check) {
@@ -158,6 +163,24 @@ extern "C" COMBO_EXPORT int MM_ReleaseRemainingChecks(void) try {
     return ComboRelease::kCannotRelease;
 } catch (...) {
     SPDLOG_ERROR("[ComboShip] MM_ReleaseRemainingChecks threw a non-std exception");
+    return ComboRelease::kCannotRelease;
+}
+
+// The same release with no notification, for the launcher's "both bosses" release, which says it once for both games.
+// MM may be the dormant game: like the collecting half below, it needs only the launcher's slot. Returns how many
+// checks, or ComboRelease::kCannotRelease when MM holds no rando save for `fileNum`.
+extern "C" COMBO_EXPORT int MM_ReleaseAllRemainingChecks(int fileNum) try {
+    if (!IS_RANDO || gSaveContext.fileNum != fileNum) {
+        return ComboRelease::kCannotRelease;
+    }
+    const int released = ReleaseWhere(IsRemainingCheck);
+    SPDLOG_INFO("[ComboShip] MM_ReleaseAllRemainingChecks: released {} checks", released);
+    return released;
+} catch (const std::exception& e) {
+    SPDLOG_ERROR("[ComboShip] MM_ReleaseAllRemainingChecks threw: {}", e.what());
+    return ComboRelease::kCannotRelease;
+} catch (...) {
+    SPDLOG_ERROR("[ComboShip] MM_ReleaseAllRemainingChecks threw a non-std exception");
     return ComboRelease::kCannotRelease;
 }
 
