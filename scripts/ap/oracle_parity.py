@@ -9,7 +9,8 @@ session and compares:
                songs, shop buys) inside one call, so it may take fewer spheres than the playthrough, never more.
   monotonicity random chains of item additions never shrink the reachable set. The Archipelago fill needs this.
   determinism  the same open gives the same locations, pool and answers.
-  finalize     the placements fed back to finalize give the seed comborando wrote (hints aside).
+  finalize     the placements fed back to finalize give the seed comborando wrote (hints aside: finalize
+               must carry its own).
   timing       per-call times.
 
 Generate mode writes saves/combo/ into the working directory, so run this from a build folder or a scratch copy of the
@@ -322,6 +323,10 @@ def check_finalize(world):
     placements = [{"game": game, "check": check, "item": {"game": item_game, "name": name}}
                   for (game, check), (item_game, name) in zip(world.locations, world.location_items())]
     seed = world.oracle.call({"cmd": "finalize", "placements": placements})["seed"]
+    # An Archipelago slot's hints are its own (no Foolish hints, other worlds' items; docs/deviations/archipelago-hints.md),
+    # so they are checked for presence only, never against the normal seed's.
+    if not isinstance(seed.pop("hints", None), dict):
+        raise Failure("finalize gave a seed without hints")
     wanted = {k: v for k, v in world.spoiler.items() if k != "hints"}
     wanted["foreign"], seed["foreign"] = normalized_foreign(wanted["foreign"]), normalized_foreign(seed["foreign"])
     differing = sorted(k for k in set(wanted) | set(seed) if wanted.get(k) != seed.get(k))
