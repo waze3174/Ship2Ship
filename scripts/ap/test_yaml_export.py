@@ -75,6 +75,11 @@ def non_default_cvar(option):
     return option.cvar_first + (number - option.first) // option.step, number
 
 
+def default_starting_items(schema):
+    """The list the oracle is always sent when the player says nothing: the game's own kit, in the menu's order."""
+    return world.option_schema.starting_items_list(schema.starting_items.default, schema)
+
+
 def export_yaml(cvars, slot=SLOT_NAME):
     with tempfile.TemporaryDirectory() as folder:
         config = pathlib.Path(folder) / "ship2ship.json"
@@ -109,7 +114,7 @@ class ExportTest(unittest.TestCase):
         schema = world.option_schema.option_schema()
         cls.schema = schema
         cls.cvars = {}
-        cls.expected = {"oot": {}, "mm": {}}
+        cls.expected = {"oot": {}, "mm": {"gRando.StartingItems": default_starting_items(schema)}}
         for option in schema.options:
             cvar_value, option_value = non_default_cvar(option)
             put(cls.cvars, option.cvar, cvar_value)
@@ -172,11 +177,37 @@ class ExportTest(unittest.TestCase):
     def test_an_untouched_menu_asks_for_the_defaults(self):
         player = yaml.safe_load(export_yaml({}))[world.GAME_NAME]
         request = open_settings(player).to_request(1, "seed")
-        self.assertEqual(request["settings"], {"oot": {"settings": {}, "enabledTricks": []}, "mm": {"settings": {}}})
+        self.assertEqual(request["settings"], {"oot": {"settings": {}, "enabledTricks": []},
+                                               "mm": {"settings": {"gRando.StartingItems": default_starting_items(self.schema)}}})
         self.assertEqual(request["goal"]["type"], "bosses")
         self.assertEqual(request["startingGame"], "OOT")
         self.assertTrue(request["lostWoodsLink"])
         self.assertEqual(request["sharedItems"], [])
+
+    def starting_items_of(self, cvars):
+        player = yaml.safe_load(export_yaml(cvars))[world.GAME_NAME]
+        request = open_settings(player).to_request(1, "seed")
+        return player.get("mm_starting_items"), request["settings"]["mm"]["settings"]["gRando.StartingItems"]
+
+    def test_an_emptied_starting_items_list_starts_with_nothing(self):
+        for emptied in (None, []):
+            written, asked = self.starting_items_of({"gRando": {"StartingItems": emptied}})
+            self.assertEqual(written, {})
+            self.assertEqual(asked, [])
+
+    def test_a_custom_starting_items_list_gives_the_same_list_in_the_menus_order(self):
+        names = ["RI_HOOKSHOT", "RI_PROGRESSIVE_SWORD", "RI_OCARINA", "RI_PROGRESSIVE_SWORD", "RI_MASK_DEKU"]
+        written, asked = self.starting_items_of({"gRando": {"StartingItems": names}})
+        self.assertEqual(written, {"RI_OCARINA": 1, "RI_HOOKSHOT": 1, "RI_PROGRESSIVE_SWORD": 2, "RI_MASK_DEKU": 1})
+        self.assertEqual(sorted(asked), sorted(names))
+        self.assertEqual(asked, world.option_schema.starting_items_list(written))
+
+    def test_the_games_own_kit_and_no_list_ask_for_the_same_thing(self):
+        kit = ["RI_PROGRESSIVE_SWORD", "RI_SHIELD_HERO", "RI_OCARINA", "RI_SONG_TIME"]
+        written, asked = self.starting_items_of({"gRando": {"StartingItems": kit}})
+        self.assertIsNone(written)
+        self.assertEqual(asked, default_starting_items(self.schema))
+        self.assertEqual(self.starting_items_of({})[1], asked)
 
     def test_a_random_starting_game_is_a_choice_archipelago_rolls(self):
         player = yaml.safe_load(export_yaml({"gCombo": {"Rando": {"StartingGame": 2}}}))[world.GAME_NAME]

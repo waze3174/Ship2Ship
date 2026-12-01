@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
-from Options import Choice, OptionDict, OptionGroup, OptionSet, PerGameCommonOptions, Range, StartInventoryPool, Toggle
+from Options import Choice, OptionCounter, OptionDict, OptionGroup, OptionSet, PerGameCommonOptions, Range
+from Options import StartInventoryPool, Toggle
 from Options import Visibility
 
 from .option_schema import option_schema
@@ -127,6 +128,22 @@ class MmSettings(OptionDict):
     visibility = Visibility.template | Visibility.complex_ui | Visibility.spoiler  # not in the options creator
 
 
+class MmStartingItems(OptionCounter):
+    """Majora's Mask: the items the file starts with, as {item: how many}. The default is the game's own kit (the
+    sword, the Hero's Shield, the Ocarina of Time and the Song of Time). Leave the option out to start with that kit;
+    an empty one ({}) starts with nothing.
+
+    An item is named as the game's config stores it, for example RI_OCARINA, and a count may not pass what the game's
+    menu lets a player add (a progressive sword up to 3, most items 1). The list of items is starting_items_en.md in the
+    apworld's guide. What shuffling the clock, the keys and the like start with is decided by their own options."""
+    display_name = "Majora's Mask Starting Items"
+    default = dict(option_schema().starting_items.default)
+    valid_keys = frozenset(item.key for item in option_schema().starting_items.items)
+    min = 0
+    max = option_schema().starting_items.most_of_any()
+    cull_zeroes = True
+
+
 class OotTricks(OptionSet):
     """Ocarina of Time logic tricks to allow, by their stable name tags (for example VisCol): the entries of the
     "oot" > "enabledTricks" list of a seed file made in Ship2Ship with those tricks turned on. The game's trick menu
@@ -152,6 +169,7 @@ class Ship2ShipOptions(PerGameCommonOptions):
     oot_settings: OotSettings
     mm_settings: MmSettings
     oot_tricks: OotTricks
+    mm_starting_items: MmStartingItems
     start_inventory_from_pool: StartInventoryPool
 
 
@@ -160,6 +178,7 @@ OPTION_GROUPS = [
     OptionGroup("Both Games", [Games, StartingGame, SharedItems, UnifiedInventory, FormLogicCredit, LostWoodsLink]),
     OptionGroup("Entrances", [MmEntrances, CrossEntrances, CrossEntrancePercent]),
     OptionGroup("Game Settings", [OotSettings, MmSettings, OotTricks]),
+    OptionGroup("MM: Starting Item List", [MmStartingItems]),
 ]
 
 

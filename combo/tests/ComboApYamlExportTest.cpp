@@ -27,7 +27,7 @@ const nlohmann::json& Schema() {
     return schema;
 }
 
-Settings SettingsOf(const Cvars& cvars, std::vector<std::string> tricks = {}) {
+Settings SettingsOf(const Cvars& cvars, std::vector<std::string> tricks = {}, StartingItemsList items = {}) {
     Settings settings;
     settings.isSet = [cvars](const std::string& cvar) {
         const auto it = cvars.find(cvar);
@@ -38,11 +38,12 @@ Settings SettingsOf(const Cvars& cvars, std::vector<std::string> tricks = {}) {
         return it == cvars.end() ? fallback : it->second;
     };
     settings.enabledTrickTags = [tricks]() { return tricks; };
+    settings.startingItems = [items]() { return items; };
     return settings;
 }
 
-Export Exported(const Cvars& cvars, std::vector<std::string> tricks = {}) {
-    return Build(Schema(), SettingsOf(cvars, std::move(tricks)), "Waze-S2S", "0.3.1");
+Export Exported(const Cvars& cvars, std::vector<std::string> tricks = {}, StartingItemsList items = {}) {
+    return Build(Schema(), SettingsOf(cvars, std::move(tricks), std::move(items)), "Waze-S2S", "0.3.1");
 }
 
 bool HasLine(const Export& exported, const std::string& line) {
@@ -287,12 +288,84 @@ void TestAConfigFilesCVarsAreReadByTheirDottedNames() {
 
 void TestAnEmptiedListInAConfigFileIsToldAboutButAnEmptyTextIsNot() {
     const nlohmann::json config = { { "CVars",
-                                      { { "gRando", { { "StartingItems", nullptr } } },
+                                      { { "gRando", { { "ExcludedChecks", nullptr } } },
                                         { "gRandoSettings", { { "ExcludedLocations", "" }, { "NoLogic", 0 } } } } } };
     const ConfigSettings file(config, TagsOfPlainCsv);
     const Export exported = Build(Schema(), file.View(), "Waze-S2S", "0.3.1");
     CHECK(exported.notes.size() == 1);
-    CHECK(exported.notes[0].find("gRando.StartingItems") == 0);
+    CHECK(exported.notes[0].find("gRando.ExcludedChecks") == 0);
+}
+
+// ---- Majora's Mask starting items ----
+
+StartingItemsList Listed(std::vector<std::string> names) {
+    return { true, std::move(names) };
+}
+
+void TestNoStartingItemsListWritesNothing() {
+    const Export exported = Exported({});
+    CHECK(exported.yaml.find("mm_starting_items") == std::string::npos);
+    CHECK(exported.notes.empty());
+}
+
+void TestTheGamesOwnKitWritesNothing() {
+    const Export exported =
+        Exported({}, {}, Listed({ "RI_SONG_TIME", "RI_OCARINA", "RI_SHIELD_HERO", "RI_PROGRESSIVE_SWORD" }));
+    CHECK(exported.yaml.find("mm_starting_items") == std::string::npos);
+}
+
+void TestAnEmptiedListStartsWithNothing() {
+    const Export exported = Exported({}, {}, Listed({}));
+    CHECK(HasLine(exported, "mm_starting_items: {}"));
+    CHECK(exported.typedOptions == 1);
+}
+
+void TestACustomListIsWrittenAsCountsInTheMenusOrder() {
+    const Export exported =
+        Exported({}, {}, Listed({ "RI_HOOKSHOT", "RI_PROGRESSIVE_SWORD", "RI_PROGRESSIVE_SWORD", "RI_OCARINA" }));
+    CHECK(
+        HasLine(exported,
+                "mm_starting_items:\n    \"RI_OCARINA\": 1\n    \"RI_HOOKSHOT\": 1\n    \"RI_PROGRESSIVE_SWORD\": 2"));
+    CHECK(exported.notes.empty());
+    CHECK(exported.typedOptions == 1);
+}
+
+void TestAnItemTheMenuDoesNotOfferOrTooManyOfOneAreToldAbout() {
+    const Export exported = Exported({}, {}, Listed({ "RI_OCARINA", "RI_OCARINA", "RI_NOT_AN_ITEM" }));
+    CHECK(exported.notes.size() == 2);
+    CHECK(HasLine(exported, "mm_starting_items:\n    \"RI_OCARINA\": 1"));
+    CHECK(exported.yaml.find("\n    \"RI_NOT_AN_ITEM\"") == std::string::npos);
+}
+
+void TestEveryStartingItemTheMenuOffersIsKnown() {
+    const nlohmann::json& items = Schema().at("mm").at("startingItems");
+    CHECK(items.at("items").size() > 50);
+    for (const auto& item : items.at("items")) {
+        CHECK(item.at("max").get<int>() >= 1);
+        const Export exported = Exported({}, {}, Listed({ item.at("key").get<std::string>() }));
+        CHECK(exported.notes.empty());
+    }
+    for (const auto& [name, count] : items.at("default").items()) {
+        CHECK(count.get<int>() >= 1);
+    }
+}
+
+void TestAConfigFilesStartingItemsListIsRead() {
+    const auto exportOf = [](const nlohmann::json& list, bool present) {
+        nlohmann::json gRando = nlohmann::json::object();
+        if (present) {
+            gRando["StartingItems"] = list;
+        }
+        const nlohmann::json config = { { "CVars", { { "gRando", gRando } } } };
+        const ConfigSettings file(config, TagsOfPlainCsv);
+        return Build(Schema(), file.View(), "Waze-S2S", "0.3.1");
+    };
+    CHECK(exportOf(nullptr, false).yaml.find("mm_starting_items") == std::string::npos); // absent: the game's kit
+    CHECK(HasLine(exportOf(nullptr, true), "mm_starting_items: {}"));                    // null: nothing
+    CHECK(HasLine(exportOf(nlohmann::json::array(), true), "mm_starting_items: {}"));    // []: nothing
+    CHECK(HasLine(exportOf(nlohmann::json::array({ "RI_HOOKSHOT" }), true),
+                  "mm_starting_items:\n    \"RI_HOOKSHOT\": 1"));
+    CHECK(exportOf("text", true).yaml.find("mm_starting_items") == std::string::npos); // the game clears text
 }
 
 int ExportConfig(const std::string& configPath, const std::string& slot, const std::string& outPath) {
@@ -333,6 +406,13 @@ int main(int argc, char** argv) {
     TestTheSchemaNamesOptionsWhoseKeysAreUnique();
     TestAConfigFilesCVarsAreReadByTheirDottedNames();
     TestAnEmptiedListInAConfigFileIsToldAboutButAnEmptyTextIsNot();
+    TestNoStartingItemsListWritesNothing();
+    TestTheGamesOwnKitWritesNothing();
+    TestAnEmptiedListStartsWithNothing();
+    TestACustomListIsWrittenAsCountsInTheMenusOrder();
+    TestAnItemTheMenuDoesNotOfferOrTooManyOfOneAreToldAbout();
+    TestEveryStartingItemTheMenuOffersIsKnown();
+    TestAConfigFilesStartingItemsListIsRead();
     if (ComboTest::gFailures != 0) {
         std::cerr << ComboTest::gFailures << " of " << ComboTest::gChecks << " checks failed\n";
         return 1;

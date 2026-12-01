@@ -201,6 +201,52 @@ nlohmann::json OptionSchema(const RandoStaticOption& option, const RandoOptionMe
     return entry;
 }
 
+const char* StartingCategoryName(StartingItemCategory category) {
+    switch (category) {
+        case STARTING_ITEMS_INVENTORY:
+            return "Inventory";
+        case STARTING_ITEMS_MASK:
+            return "Masks";
+        case STARTING_ITEMS_QUEST:
+            return "Quest";
+        case STARTING_ITEMS_TRADE:
+            return "Trade";
+        case STARTING_ITEMS_MISC:
+            return "Misc";
+    }
+    return "";
+}
+
+// The most of one item the rando menu lets the player add to the starting list (a Progressive Wallet may reach 3 with
+// the Tycoon Wallet shuffled).
+constexpr u8 kProgressiveWalletMostStarting = 3;
+
+// The starting items list (a JSON array in the config, outside the options): its default kit, and every item the rando
+// menu offers for it with how many of it the menu lets the player add. Names are the items' spoiler names, which is
+// what the config stores.
+nlohmann::json StartingItemsSchema() {
+    nlohmann::json items = nlohmann::json::array();
+    for (const auto& [category, offered] : StartingItemsMap) {
+        for (const RandoItemId id : offered) {
+            const auto item = Items.find(id);
+            if (item == Items.end() || item->second.spoilerName[0] == '\0')
+                continue;
+            const auto most = MaxStartingItemsMap.find(id);
+            u8 count = most == MaxStartingItemsMap.end() ? 1 : most->second;
+            if (id == RI_PROGRESSIVE_WALLET)
+                count = kProgressiveWalletMostStarting;
+            items.push_back({ { "name", item->second.spoilerName },
+                              { "label", item->second.name },
+                              { "category", StartingCategoryName(category) },
+                              { "max", count } });
+        }
+    }
+    nlohmann::json kit = nlohmann::json::array();
+    for (const RandoItemId id : DefaultStartingItems)
+        kit.push_back(Items.at(id).spoilerName);
+    return { { "default", kit }, { "items", items } };
+}
+
 std::string ErrorJson(const std::string& message) {
     return nlohmann::json{ { "error", message } }.dump();
 }
@@ -228,7 +274,7 @@ std::string DumpOptionSchema() {
         if (Options.find(id) == Options.end())
             return ErrorJson(std::string(meta.displayName) + " has metadata but no option");
     }
-    return nlohmann::json{ { "options", options } }.dump();
+    return nlohmann::json{ { "options", options }, { "startingItems", StartingItemsSchema() } }.dump();
 }
 
 } // namespace StaticData

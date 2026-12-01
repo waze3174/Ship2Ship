@@ -12,6 +12,7 @@
 #include <libultraship/libultraship.h> // CVar bridge
 #include <nlohmann/json.hpp>
 #include <ship/Context.h>
+#include <ship/config/Config.h>
 #include <ship/window/Window.h>
 
 #ifdef _WIN32
@@ -66,6 +67,23 @@ std::vector<std::string> EnabledTrickTags() {
     return nlohmann::json::parse(tagsOfCsv(csv.c_str())).get<std::vector<std::string>>();
 }
 
+// Majora's Mask keeps its starting items list in the config file, outside the CVars, and reads it from there
+// (StartingItems.cpp), so this reads the same place.
+ApYaml::StartingItemsList MenuStartingItems() {
+    auto* ctx = Ship::Context::GetRawInstance();
+    if (ctx == nullptr || ctx->GetConfig() == nullptr) {
+        return {};
+    }
+    const nlohmann::json config = ctx->GetConfig()->GetNestedJson();
+    const nlohmann::json empty = nlohmann::json::object();
+    const nlohmann::json& cvars = config.contains("CVars") ? config["CVars"] : empty;
+    if (!cvars.is_object() || !cvars.contains("gRando") || !cvars["gRando"].is_object() ||
+        !cvars["gRando"].contains("StartingItems")) {
+        return {};
+    }
+    return ApYaml::ConfigSettings::StartingItemsOf(&cvars["gRando"]["StartingItems"]);
+}
+
 ApYaml::Settings MenuSettings() {
     ApYaml::Settings settings;
     settings.isSet = [](const std::string& cvar) {
@@ -73,6 +91,7 @@ ApYaml::Settings MenuSettings() {
     };
     settings.integer = [](const std::string& cvar, int fallback) { return CVarGetInteger(cvar.c_str(), fallback); };
     settings.enabledTrickTags = EnabledTrickTags;
+    settings.startingItems = MenuStartingItems;
     return settings;
 }
 

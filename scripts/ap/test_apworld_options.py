@@ -26,7 +26,8 @@ CREATOR_COLLECTIONS = ["OptionSet", "OptionList", "OptionCounter"]
 RAW_BLOCKS = {"oot_settings", "mm_settings"}
 HAND_WRITTEN_KEYS = {"games", "starting_game", "goal", "triforce_pieces_required", "triforce_pieces_total", "shared_items",
                      "unified_inventory", "form_logic_credit", "lost_woods_link", "mm_entrances", "cross_entrances",
-                     "cross_entrance_percent", "oot_settings", "mm_settings", "oot_tricks", "start_inventory_from_pool"}
+                     "cross_entrance_percent", "oot_settings", "mm_settings", "oot_tricks", "mm_starting_items",
+                     "start_inventory_from_pool"}
 
 ap_root = None
 Options = None
@@ -158,6 +159,22 @@ class TypedOptionTest(unittest.TestCase):
         self.assertEqual(option_schema.settings_block("mm", values, mm_block), raw_mm)
         tricks = self.options["oot_tricks"].from_any(["VisCol", "NoSoA"])
         self.assertEqual(sorted(tricks.value), ["NoSoA", "VisCol"])
+
+    def test_the_starting_items_are_a_counter_of_the_games_own_items_with_the_games_kit_as_default(self):
+        cls = self.options["mm_starting_items"]
+        self.assertTrue(issubclass(cls, Options.OptionCounter))
+        self.assertEqual(dict(cls.default), dict(self.schema.starting_items.default))
+        self.assertEqual(cls.valid_keys, frozenset(item.key for item in self.schema.starting_items.items))
+        self.assertEqual(creator_widget(cls), "collection")
+        self.assertEqual(cls.from_any(cls.default).value, cls.from_any(dict(cls.default)).value)
+
+    def test_starting_items_the_menu_does_not_offer_or_too_many_of_one_are_refused(self):
+        cls = self.options["mm_starting_items"]
+        with self.assertRaises(Exception):
+            cls.from_any({"RI_NOT_AN_ITEM": 1}).verify(None, "player", None)
+        with self.assertRaises(Exception):
+            cls.from_any({"RI_OCARINA": cls.max + 1}).verify(None, "player", None)
+        self.assertEqual(sorted(cls.from_any({"RI_OCARINA": 1, "RI_HOOKSHOT": 0}).value.elements()), ["RI_OCARINA"])
 
     def test_an_unknown_trick_name_is_refused(self):
         with self.assertRaises(Exception):

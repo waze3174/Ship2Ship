@@ -54,6 +54,7 @@ struct RandoStaticItem {
 extern std::map<RandoItemId, RandoStaticItem> Items;
 extern std::map<StartingItemCategory, std::vector<RandoItemId>> StartingItemsMap;
 extern std::map<RandoItemId, u8> MaxStartingItemsMap;
+extern const std::vector<RandoItemId> DefaultStartingItems;
 
 RandoItemId GetItemIdFromName(const char* name);
 #ifdef COMBO_BUILD

@@ -19,10 +19,6 @@
    },
    {
     "reason": "a list: no Archipelago option holds it, and the oracle takes whole numbers or text",
-    "setting": "gRando.StartingItems"
-   },
-   {
-    "reason": "a list: no Archipelago option holds it, and the oracle takes whole numbers or text",
     "setting": "gRando.SariaPriority"
    },
    {
@@ -899,7 +895,623 @@
      "step": 1
     }
    }
-  ]
+  ],
+  "startingItems": {
+   "default": {
+    "RI_OCARINA": 1,
+    "RI_PROGRESSIVE_SWORD": 1,
+    "RI_SHIELD_HERO": 1,
+    "RI_SONG_TIME": 1
+   },
+   "items": [
+    {
+     "category": "Inventory",
+     "key": "RI_OCARINA",
+     "label": "Ocarina of Time",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_PROGRESSIVE_BOW",
+     "label": "Progressive Bow",
+     "max": 3
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_ARROW_FIRE",
+     "label": "Fire Arrows",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_ARROW_ICE",
+     "label": "Ice Arrows",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_ARROW_LIGHT",
+     "label": "Light Arrows",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_PROGRESSIVE_BOMB_BAG",
+     "label": "Progressive Bomb Bag",
+     "max": 3
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_BOMBCHU",
+     "label": "Bombchu",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_DEKU_STICK",
+     "label": "Deku Stick",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_DEKU_NUT",
+     "label": "Deku Nut",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_MAGIC_BEAN",
+     "label": "Magic Bean",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_POWDER_KEG",
+     "label": "Powder Keg",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_PICTOGRAPH_BOX",
+     "label": "Pictograph Box",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_LENS",
+     "label": "Lens of Truth",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_HOOKSHOT",
+     "label": "Hookshot",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_GREAT_FAIRY_SWORD",
+     "label": "Great Fairy's Sword",
+     "max": 1
+    },
+    {
+     "category": "Inventory",
+     "key": "RI_BOTTLE_EMPTY",
+     "label": "Empty Bottle",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_POSTMAN",
+     "label": "Postman's Hat",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_ALL_NIGHT",
+     "label": "All-Night Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_BLAST",
+     "label": "Blast Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_STONE",
+     "label": "Stone Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_GREAT_FAIRY",
+     "label": "Great Fairy Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_DEKU",
+     "label": "Deku Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_KEATON",
+     "label": "Keaton Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_BREMEN",
+     "label": "Bremen Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_BUNNY",
+     "label": "Bunny Hood",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_DON_GERO",
+     "label": "Don Gero Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_SCENTS",
+     "label": "Mask of Scents",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_GORON",
+     "label": "Goron Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_ROMANI",
+     "label": "Romani's Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_CIRCUS_LEADER",
+     "label": "Circus Leader's Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_KAFEIS_MASK",
+     "label": "Kafei's Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_COUPLE",
+     "label": "Couples Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_TRUTH",
+     "label": "Mask of Truth",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_ZORA",
+     "label": "Zora Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_KAMARO",
+     "label": "Kamaro's Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_GIBDO",
+     "label": "Gibdo Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_GARO",
+     "label": "Garo's Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_CAPTAIN",
+     "label": "Captain's Hat",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_GIANT",
+     "label": "Giant's Mask",
+     "max": 1
+    },
+    {
+     "category": "Masks",
+     "key": "RI_MASK_FIERCE_DEITY",
+     "label": "Fierce Deity Mask",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_BOMBERS_NOTEBOOK",
+     "label": "Bomber's Notebook",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_REMAINS_ODOLWA",
+     "label": "Odolwa's Remains",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_REMAINS_GOHT",
+     "label": "Goht's Remains",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_REMAINS_GYORG",
+     "label": "Gyorg's Remains",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_REMAINS_TWINMOLD",
+     "label": "Twinmold's Remains",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_PROGRESSIVE_SWORD",
+     "label": "Progressive Sword",
+     "max": 3
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SHIELD_HERO",
+     "label": "Hero's Shield",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SHIELD_MIRROR",
+     "label": "Mirror Shield",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_PROGRESSIVE_MAGIC",
+     "label": "Progressive Magic",
+     "max": 2
+    },
+    {
+     "category": "Quest",
+     "key": "RI_DOUBLE_DEFENSE",
+     "label": "Double Defense",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_PROGRESSIVE_WALLET",
+     "label": "Progressive Wallet",
+     "max": 3
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_TIME",
+     "label": "Song of Time",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_HEALING",
+     "label": "Song of Healing",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_EPONA",
+     "label": "Epona's Song",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_SOARING",
+     "label": "Song of Soaring",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_STORMS",
+     "label": "Song of Storms",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_SONATA",
+     "label": "Sonata of Awakening",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_PROGRESSIVE_LULLABY",
+     "label": "Progressive Goron Lullaby",
+     "max": 2
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_NOVA",
+     "label": "New Wave Bossa Nova",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_ELEGY",
+     "label": "Elegy of Emptiness",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_OATH",
+     "label": "Oath to Order",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_DOUBLE_TIME",
+     "label": "Song of Double Time",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_INVERTED_TIME",
+     "label": "Inverted Song of Time",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_SUN",
+     "label": "Sun's Song",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_SARIA",
+     "label": "Saria's Song",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_MINUET",
+     "label": "Minuet of Forest",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_BOLERO",
+     "label": "Bolero of Fire",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_SERENADE",
+     "label": "Serenade of Water",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_REQUIEM",
+     "label": "Requiem of Spirit",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_NOCTURNE",
+     "label": "Nocturne of Shadow",
+     "max": 1
+    },
+    {
+     "category": "Quest",
+     "key": "RI_SONG_PRELUDE",
+     "label": "Prelude of Light",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_MOONS_TEAR",
+     "label": "Moon's Tear",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_DEED_LAND",
+     "label": "Land Title Deed",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_DEED_SWAMP",
+     "label": "Swamp Title Deed",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_DEED_MOUNTAIN",
+     "label": "Mountain Title Deed",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_DEED_OCEAN",
+     "label": "Ocean Title Deed",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_ROOM_KEY",
+     "label": "Room Key",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_LETTER_TO_MAMA",
+     "label": "Letter to Mama",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_LETTER_TO_KAFEI",
+     "label": "Letter to Kafei",
+     "max": 1
+    },
+    {
+     "category": "Trade",
+     "key": "RI_PENDANT_OF_MEMORIES",
+     "label": "Pendant of Memories",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_SOUL_BOSS_GOHT",
+     "label": "Soul of Goht",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_SOUL_BOSS_GYORG",
+     "label": "Soul of Gyorg",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_SOUL_BOSS_MAJORA",
+     "label": "Soul of Majora",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_SOUL_BOSS_ODOLWA",
+     "label": "Soul of Odolwa",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_SOUL_BOSS_TWINMOLD",
+     "label": "Soul of Twinmold",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_FROG_BLUE",
+     "label": "Blue Frog",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_FROG_CYAN",
+     "label": "Cyan Frog",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_FROG_PINK",
+     "label": "Pink Frog",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_FROG_WHITE",
+     "label": "White Frog",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_DAY_1",
+     "label": "Time (Day 1)",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_NIGHT_1",
+     "label": "Time (Night 1)",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_DAY_2",
+     "label": "Time (Day 2)",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_NIGHT_2",
+     "label": "Time (Night 2)",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_DAY_3",
+     "label": "Time (Day 3)",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_NIGHT_3",
+     "label": "Time (Night 3)",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_TIME_PROGRESSIVE",
+     "label": "Progressive Time",
+     "max": 6
+    },
+    {
+     "category": "Misc",
+     "key": "RI_OCARINA_BUTTON_A",
+     "label": "A Button",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_OCARINA_BUTTON_C_DOWN",
+     "label": "C Down Button",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_OCARINA_BUTTON_C_RIGHT",
+     "label": "C Right Button",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_OCARINA_BUTTON_C_LEFT",
+     "label": "C Left Button",
+     "max": 1
+    },
+    {
+     "category": "Misc",
+     "key": "RI_OCARINA_BUTTON_C_UP",
+     "label": "C Up Button",
+     "max": 1
+    }
+   ]
+  }
  },
  "oot": {
   "notTyped": [

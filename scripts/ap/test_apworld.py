@@ -553,6 +553,34 @@ class OptionSchemaTest(unittest.TestCase):
         self.assertEqual(option_schema.settings_block("mm", values, {}), {})
         self.assertIn("gRandoSettings.X", option_schema.settings_block("oot", values, {"gRandoSettings.X": 3}))
 
+    def test_starting_items_become_the_games_list_in_the_menus_order(self):
+        schema = self.schema
+        kit = option_schema.starting_items_list(schema.starting_items.default, schema)
+        self.assertEqual(sorted(kit), sorted(["RI_PROGRESSIVE_SWORD", "RI_SHIELD_HERO", "RI_OCARINA", "RI_SONG_TIME"]))
+        self.assertEqual(option_schema.starting_items_list({}, schema), [])
+        self.assertEqual(option_schema.starting_items_list({"RI_PROGRESSIVE_SWORD": 2, "RI_OCARINA": 1}, schema),
+                         ["RI_OCARINA", "RI_PROGRESSIVE_SWORD", "RI_PROGRESSIVE_SWORD"])
+        with self.assertRaises(ValueError):
+            option_schema.starting_items_list({"RI_OCARINA": 2}, schema)
+        with self.assertRaises(ValueError):
+            option_schema.starting_items_list({"RI_NOT_AN_ITEM": 1}, schema)
+
+    def test_the_starting_items_are_sent_only_for_majoras_mask_and_only_when_the_values_hold_them(self):
+        values = {**self.defaults(), option_schema.MM_STARTING_ITEMS_KEY: {"RI_OCARINA": 1}}
+        self.assertEqual(option_schema.typed_settings("mm", values), {oracle.STARTING_ITEMS_SETTING: ["RI_OCARINA"]})
+        self.assertEqual(option_schema.typed_settings("oot", values), {})
+        self.assertEqual(option_schema.typed_settings("mm", self.defaults()), {})
+
+    def test_the_starting_items_list_is_the_one_list_the_oracle_takes(self):
+        cleaned = oracle.clean_game_settings("MM", {oracle.STARTING_ITEMS_SETTING: ["RI_OCARINA"], "gRando.X": True})
+        self.assertEqual(cleaned, {oracle.STARTING_ITEMS_SETTING: ["RI_OCARINA"], "gRando.X": 1})
+        with self.assertRaises(ValueError):
+            oracle.clean_game_settings("MM", {"gRando.ExcludedChecks": ["a"]})
+        with self.assertRaises(ValueError):
+            oracle.clean_game_settings("MM", {oracle.STARTING_ITEMS_SETTING: [1]})
+        with self.assertRaises(ValueError):
+            oracle.clean_game_settings("MM", {oracle.STARTING_ITEMS_SETTING: "RI_OCARINA"})
+
     def test_a_schema_of_another_version_is_refused(self):
         with self.assertRaises(ValueError):
             option_schema.parse_schema({"version": 0})

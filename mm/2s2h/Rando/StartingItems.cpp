@@ -183,7 +183,7 @@ void SetStartingItemsInSave(RandoSaveInfo& randoSaveInfo, std::vector<RandoItemI
 
 std::vector<RandoItemId> GetStartingItemsFromConfig() {
     auto allConfig = Ship::Context::GetRawInstance()->GetConfig()->GetNestedJson();
-    std::vector<RandoItemId> startingItems = { RI_PROGRESSIVE_SWORD, RI_SHIELD_HERO, RI_OCARINA, RI_SONG_TIME };
+    std::vector<RandoItemId> startingItems = Rando::StaticData::DefaultStartingItems;
 
     // Verify that the config has CVars.gRando.StartingItems and its an array
     if (allConfig.find("CVars") != allConfig.end() && allConfig["CVars"].is_object() &&

@@ -327,6 +327,10 @@ std::map<RandoItemId, u8> MaxStartingItemsMap = {
     { RI_PROGRESSIVE_BOW, 3 },   { RI_PROGRESSIVE_LULLABY, 2 },  { RI_PROGRESSIVE_MAGIC, 2 },
     { RI_TIME_PROGRESSIVE, 6 },
 };
+
+// What a config with no StartingItems list starts with: Majora's Mask's own kit.
+const std::vector<RandoItemId> DefaultStartingItems = { RI_PROGRESSIVE_SWORD, RI_SHIELD_HERO, RI_OCARINA,
+                                                        RI_SONG_TIME };
 // clang-format on
 
 RandoItemId GetItemIdFromName(const char* name) {

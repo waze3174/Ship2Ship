@@ -13,7 +13,7 @@ from worlds.AutoWorld import LogicMixin, WebWorld, World
 
 from .bundle import GeneratorLaunch, resolve_generator, world_resources
 from .host_settings import Ship2ShipSettings, unset_comborando_path
-from .option_schema import settings_block
+from .option_schema import MM_STARTING_ITEMS_KEY, settings_block
 from .options import OPTION_GROUPS, SCHEMA_OPTION_CLASSES, Ship2ShipOptions
 from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess, PoolEntry,
                      ReachAnswer, is_won, parse_opened, starting_game_of, starting_game_mismatch)
@@ -183,12 +183,18 @@ class Ship2ShipWorld(World):
     def _open_settings(self) -> OpenSettings:
         opts = self.options
         typed = {key: getattr(opts, key).value for key in SCHEMA_OPTION_CLASSES}
+        typed[MM_STARTING_ITEMS_KEY] = dict(opts.mm_starting_items.value)
         required = opts.triforce_pieces_required.value
         total = opts.triforce_pieces_total.value
         if total < required:
             logger.warning("%s: Triforce Pieces in the Pool (%d) is below the pieces required (%d); using %d",
                            self.player_name, total, required, required)
             total = required
+        try:
+            oot_settings = settings_block(OOT, typed, opts.oot_settings.value)
+            mm_settings = settings_block(MM, typed, opts.mm_settings.value)
+        except ValueError as error:
+            raise OptionError(f"{self.player_name}: {error}")
         return OpenSettings(
             triforce_hunt=opts.goal.current_key == "triforce_hunt",
             pieces_required=required,
@@ -200,8 +206,8 @@ class Ship2ShipWorld(World):
             mm_entrances=frozenset(opts.mm_entrances.value),
             cross_entrances=frozenset(opts.cross_entrances.value),
             cross_entrance_percent=opts.cross_entrance_percent.value,
-            oot_settings=settings_block(OOT, typed, opts.oot_settings.value),
-            mm_settings=settings_block(MM, typed, opts.mm_settings.value),
+            oot_settings=oot_settings,
+            mm_settings=mm_settings,
             oot_tricks=frozenset(opts.oot_tricks.value),
             starting_game=starting_game_of(opts.starting_game.current_key),
         )

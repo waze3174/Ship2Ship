@@ -132,12 +132,23 @@ class OracleProcess(OracleClient):
         self._log.close()
 
 
+# Majora's Mask's starting items are a list of item names (an empty one is "start with nothing"), the one setting that
+# is a list: MM_RestoreRandoSettings reads it as a JSON array.
+STARTING_ITEMS_SETTING = "gRando.StartingItems"
+
+
 def clean_game_settings(label: str, values: Mapping[str, Any]) -> Dict[str, Any]:
-    """A game's settings block as the oracle restores it: CVar-style names to whole numbers or text."""
+    """A game's settings block as the oracle restores it: CVar-style names to whole numbers or text, and the starting
+    items list."""
     cleaned: Dict[str, Any] = {}
     for key, value in values.items():
         if not isinstance(key, str) or not key:
             raise ValueError(f"{label}: '{key}' is not a setting name")
+        if key == STARTING_ITEMS_SETTING:
+            if not isinstance(value, (list, tuple)) or not all(isinstance(name, str) for name in value):
+                raise ValueError(f"{label}: '{key}' must be a list of item names, not {value!r}")
+            cleaned[key] = list(value)
+            continue
         if isinstance(value, bool):
             value = int(value)
         if not isinstance(value, (int, str)):

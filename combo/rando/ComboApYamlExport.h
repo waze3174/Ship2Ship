@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -58,6 +59,14 @@ inline constexpr const char* kStartingGameNames[] = { "ocarina_of_time", "majora
 
 // What the exporter reads of the settings, so the menu (the CVar store), the headless generator and the tests (a
 // ship2ship.json) can each supply them.
+// Majora's Mask's starting items as the game reads them (mm/2s2h/Rando/StartingItems.cpp): a list of item spoiler names
+// in the config, outside the CVars. `set` is false when the config has none (the game then starts with its own kit, so
+// the file says nothing); an emptied list is set with no names.
+struct StartingItemsList {
+    bool set = false;
+    std::vector<std::string> names;
+};
+
 struct Settings {
     // Whether the player has set the setting to something: a number other than 0, text, or a list (an emptied list
     // counts, because it replaces the game's default one).
@@ -66,6 +75,7 @@ struct Settings {
     // The tags (apworld oot_tricks keys) of the OoT tricks the player enabled. The CVar may hold the older numbered
     // spelling too; whoever knows the game's own table resolves it.
     std::function<std::vector<std::string>()> enabledTrickTags;
+    std::function<StartingItemsList()> startingItems;
 };
 
 struct Export {
@@ -205,6 +215,55 @@ inline std::vector<std::string> TypedLines(const nlohmann::json& game, const Set
     return lines;
 }
 
+// `mm_starting_items` from the config's list: {item: count} in the menu's order, or {} for an emptied list; nothing
+// when the config has no list or the list is the game's own kit. A name the menu does not offer, or more of an item
+// than it lets a player add, is left out with a note.
+inline std::vector<std::string> StartingItemsLines(const nlohmann::json& game, const Settings& settings,
+                                                   std::vector<std::string>& notes) {
+    const StartingItemsList list = settings.startingItems();
+    if (!list.set) {
+        return {};
+    }
+    const nlohmann::json& schema = game.at("startingItems");
+    std::map<std::string, int> counts;
+    for (const std::string& name : list.names) {
+        ++counts[name];
+    }
+    std::map<std::string, int> kept;
+    std::vector<std::string> lines;
+    for (const auto& item : schema.at("items")) {
+        const std::string key = item.at("key").get<std::string>();
+        const auto asked = counts.find(key);
+        if (asked == counts.end()) {
+            continue;
+        }
+        const int most = item.at("max").get<int>();
+        if (asked->second > most) {
+            notes.push_back("mm_starting_items: " + key + " is listed " + std::to_string(asked->second) +
+                            " times and the game's menu allows " + std::to_string(most) +
+                            "; the extra copies are left out");
+        }
+        kept[key] = std::min(asked->second, most);
+        lines.push_back("  " + Quoted(key) + ": " + std::to_string(kept[key]));
+        counts.erase(asked);
+    }
+    for (const auto& [name, count] : counts) {
+        notes.push_back("mm_starting_items: " + name + " is not an item the game's menu offers; left out");
+    }
+    std::map<std::string, int> kit;
+    for (const auto& [name, count] : schema.at("default").items()) {
+        kit[name] = count.get<int>();
+    }
+    if (kept == kit) {
+        return {};
+    }
+    if (lines.empty()) {
+        return { "mm_starting_items: {}" };
+    }
+    lines.insert(lines.begin(), "mm_starting_items:");
+    return lines;
+}
+
 inline void NoteSkippedSettings(const nlohmann::json& game, const Settings& settings, std::vector<std::string>& notes) {
     for (const auto& entry : game.at("notTyped")) {
         const std::string setting = entry.at("setting").get<std::string>();
@@ -319,9 +378,10 @@ inline Export Build(const nlohmann::json& schema, const Settings& settings, cons
     std::vector<std::string> cross = Detail::CrossGameLines(settings, knownTricks, result.notes);
     std::vector<std::string> oot = Detail::TypedLines(schema.at("oot"), settings, result.notes);
     std::vector<std::string> mm = Detail::TypedLines(schema.at("mm"), settings, result.notes);
+    const std::vector<std::string> startingItems = Detail::StartingItemsLines(schema.at("mm"), settings, result.notes);
     Detail::NoteSkippedSettings(schema.at("oot"), settings, result.notes);
     Detail::NoteSkippedSettings(schema.at("mm"), settings, result.notes);
-    result.typedOptions = static_cast<int>(oot.size() + mm.size());
+    result.typedOptions = static_cast<int>(oot.size() + mm.size()) + (startingItems.empty() ? 0 : 1);
 
     std::string& out = result.yaml;
     out += "# Ship2Ship " + shipVersion + ": the Randomizer tab's current settings as an Archipelago player file.\n";
@@ -340,6 +400,7 @@ inline Export Build(const nlohmann::json& schema, const Settings& settings, cons
     Detail::AppendIndented(out, cross, "  ");
     Detail::AppendIndented(out, oot, "  ");
     Detail::AppendIndented(out, mm, "  ");
+    Detail::AppendIndented(out, startingItems, "  ");
     return result;
 }
 
@@ -394,10 +455,30 @@ class ConfigSettings {
             const nlohmann::json* csv = Find(kTricksCVar);
             return tagsOfCsv_(csv != nullptr && csv->is_string() ? csv->get<std::string>() : std::string());
         };
+        view.startingItems = [this]() { return StartingItemsOf(Find(kStartingItemsCVar)); };
         return view;
     }
 
     static constexpr const char* kTricksCVar = "gRandoSettings.EnabledTricks";
+    static constexpr const char* kStartingItemsCVar = "gRando.StartingItems";
+
+    // The list as the game reads it: an array is the list, null an emptied one; no key (or text, which the game clears)
+    // is none.
+    static StartingItemsList StartingItemsOf(const nlohmann::json* value) {
+        StartingItemsList list;
+        if (value == nullptr || value->is_string()) {
+            return list;
+        }
+        list.set = value->is_array() || value->is_null();
+        if (value->is_array()) {
+            for (const auto& name : *value) {
+                if (name.is_string()) {
+                    list.names.push_back(name.get<std::string>());
+                }
+            }
+        }
+        return list;
+    }
 
   private:
     const nlohmann::json* Find(const std::string& cvar) const {
