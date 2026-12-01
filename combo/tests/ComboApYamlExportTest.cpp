@@ -345,8 +345,9 @@ void TestEveryStartingItemTheMenuOffersIsKnown() {
         const Export exported = Exported({}, {}, Listed({ item.at("key").get<std::string>() }));
         CHECK(exported.notes.empty());
     }
-    for (const auto& [name, count] : items.at("default").items()) {
-        CHECK(count.get<int>() >= 1);
+    CHECK(items.at("default").is_array() && items.at("default").size() == 4); // the game's own kit
+    for (const auto& name : items.at("default")) {
+        CHECK(!name.get<std::string>().empty());
     }
 }
 
