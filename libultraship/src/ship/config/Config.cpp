@@ -38,6 +38,11 @@ std::string Config::FormatNestedKey(const std::string& key) {
 bool Config::TryUnflatten(nlohmann::json& out) {
     try {
         out = mFlattenedJson.unflatten();
+        // ComboShip: nothing flattened unflattens to null, not an object, and a null config took no block (SetBlock
+        // walks it as a non-object and returns) and saved as "null". A headless run with no config file starts there.
+        if (out.is_null()) {
+            out = nlohmann::json::object();
+        }
         return true;
     } catch (const nlohmann::json::exception& e) {
         SPDLOG_ERROR("Failed to unflatten config {}: {}", mPath, e.what());

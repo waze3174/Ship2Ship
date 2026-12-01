@@ -278,7 +278,9 @@ empty array into null; `GetStartingItemsFromConfig` treats null as empty.)
 
 **Vendored:** `libultraship/src/ship/config/Config.cpp` (`SetBlock`) — create missing intermediate
 objects and descend; a non-object in the path keeps the old silent no-op (`ComboShip:` comment at
-site).
+site). Also (0.3.1) `TryUnflatten`: an empty config unflattened to null, so a headless run with no config file (the
+Archipelago apworld's bundled generator) took no block at all, `SetStartingItemsInConfig` among them, and every seed kept
+the default starting items. It is an empty object now.
 
 ## Mod ordering never survived a restart (2026-08-24)
 
