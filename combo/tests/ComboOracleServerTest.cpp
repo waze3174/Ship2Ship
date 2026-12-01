@@ -90,7 +90,7 @@ OracleBackend FakeBackend() {
                                                             world.config.goal, GAME_OOT, 0u, COMBO_GAMES_BOTH);
         return world.session->Prepare(kOotDump, kMmDump, "");
     };
-    backend.finalize = [](OracleWorld&, std::vector<CwPlacement>& placements, json& seed) {
+    backend.finalize = [](OracleWorld&, std::vector<CwPlacement>& placements, const json&, json& seed) {
         seed = { { "placements", placements.size() }, { "foreign", json::array() } };
         return std::string();
     };

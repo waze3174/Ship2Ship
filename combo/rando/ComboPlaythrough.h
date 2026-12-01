@@ -16,6 +16,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -247,6 +248,16 @@ inline GoalPredicate MakeTriforceHuntGoal(int required) {
     };
 }
 
+// The goal a requiredness pare-down walks to. Under NO_LOGIC OOT may be unbeatable by design, so only MM's boss counts;
+// a solo seed counts its own game's boss only.
+inline GoalPredicate RequirednessGoalFor(const CwGoal& goal, ComboGames games, bool noLogic) {
+    if (goal.hunt)
+        return MakeTriforceHuntGoal(goal.required);
+    if (noLogic || games == COMBO_GAMES_MM)
+        return MmOnlyMajoraGoal;
+    return games == COMBO_GAMES_OOT ? GoalPredicate(OotOnlyGanonGoal) : GoalPredicate(DefaultGanonMajoraGoal);
+}
+
 struct RequirednessResult {
     // "oot:<check>"/"mm:<check>" -> required (WotH, true) or foolish-candidate (false).
     std::unordered_map<std::string, bool> requiredByCheck;
@@ -255,7 +266,39 @@ struct RequirednessResult {
     int candidateCount = 0;
     int replayedCount = 0; // per-item counterfactual fixpoint replays actually run (cache misses)
     int64_t ms = 0;
+    // False when the walk with nothing excluded never won: every advancement item then reads as required, which is
+    // only a statement about that failed walk. A caller that cannot trust it drops the hints built on it.
+    bool baselineWon = true;
 };
+
+// Items the walk owns before its first sphere although no check of the world holds them: an Archipelago slot's items
+// that went to other players' worlds. Crediting them at the start makes the pare-down optimistic, so an item it calls
+// required is required whatever else arrives.
+struct StartItems {
+    std::vector<std::string> oot, mm;
+};
+
+// The session's pool items that no placement holds (a multiset difference by game and name), which the walk of a slot
+// whose other items sit in other worlds owns from the start. Junk that can never gate logic (CwItem::discardable) is
+// left out.
+inline StartItems ItemsOutsideWorld(const CrossWorldSession& session, const std::vector<CwPlacement>& placements) {
+    std::map<std::pair<Game, std::string>, size_t> held;
+    for (const CwPlacement& p : placements)
+        ++held[{ p.item.game, p.item.name }];
+    StartItems outside;
+    for (const std::vector<CwItem>* pool : { &session.advItems, &session.junkItems }) {
+        for (const CwItem& item : *pool) {
+            auto it = held.find({ item.game, item.name });
+            if (it != held.end() && it->second > 0) {
+                --it->second;
+                continue;
+            }
+            if (!item.discardable())
+                (item.game == GAME_OOT ? outside.oot : outside.mm).push_back(item.name);
+        }
+    }
+    return outside;
+}
 
 // Requiredness pare-down over the COMBINED world: for each placed advancement item, tentatively
 // remove it (check stays, item not credited) and re-run the sphere-collect from empty; still-reachable
@@ -270,7 +313,7 @@ inline RequirednessResult PareDownPlaythrough(const std::string& spoilerJson, co
                                               const std::unordered_map<std::string, std::string>& mmCheckAreas = {},
                                               GoalPredicate goalReached = DefaultGanonMajoraGoal,
                                               bool portalGated = true, bool mmStart = false,
-                                              ComboGenProgress* progress = nullptr) {
+                                              ComboGenProgress* progress = nullptr, const StartItems& startItems = {}) {
     RequirednessResult result;
     auto placements = ParseSpoilerPlacements(spoilerJson, sohDumpJson, mmDumpJson);
 
@@ -295,7 +338,8 @@ inline RequirednessResult PareDownPlaythrough(const std::string& spoilerJson, co
     // ended (at a win: exactly what was collected strictly before the goal first held).
     const std::vector<std::string> sharedStartingMm = SharedStartingMmFromSpoiler(spoilerJson);
     auto winsWithout = [&](const std::unordered_set<size_t>& excludeIdx, std::vector<char>* creditedOut) {
-        std::vector<std::string> ootOwned, mmOwned = sharedStartingMm;
+        std::vector<std::string> ootOwned = startItems.oot, mmOwned = sharedStartingMm;
+        mmOwned.insert(mmOwned.end(), startItems.mm.begin(), startItems.mm.end());
         std::vector<char> credited(placements.size(), 0);
         ReachSet ootReach, mmReach;
         bool won = false;
@@ -370,6 +414,7 @@ inline RequirednessResult PareDownPlaythrough(const std::string& spoilerJson, co
     std::vector<char> baseCredited;
     ++result.replayedCount;
     bool baseWon = winsWithout({}, &baseCredited);
+    result.baselineWon = baseWon;
 
     // Candidates = advancement checks on the winning path. A stuck baseline can never win, so blanking
     // any one item still can't win: every advancement item is required, tested none.

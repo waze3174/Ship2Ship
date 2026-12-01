@@ -130,6 +130,13 @@ jobs:
           cmake --build build-cmake --target comboPlaythroughTest -j 4
           ./build-cmake/combo/comboPlaythroughTest
 
+      # The in-game hints of an Archipelago slot (other players' items, items in other worlds, the pare-down's start
+      # items): pure header code.
+      - name: Archipelago hints unit tests (comboApHintsTest)
+        run: |
+          cmake --build build-cmake --target comboApHintsTest -j 4
+          ./build-cmake/combo/comboApHintsTest
+
       # Which slot each game's shared health state belongs to: pure header code.
       - name: Shared health slot unit tests (comboSharedHealthSlotsTest)
         run: |

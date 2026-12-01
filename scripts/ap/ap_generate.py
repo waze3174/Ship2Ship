@@ -7,9 +7,10 @@ host.yaml that points ship2ship_options.comborando_path at comborando.
   ap_generate.py ... --fill-rate --count 50 [--presets default,shared,...] [--jobs 3] [--max-failure-percent 2]
         the failure rate of the fill, per option preset
 
-Every generated Ship2Ship slot is checked three ways: its output file equals the seed in the multidata's slot_data, the
-slot_data seed decodes, and, when the slot's items are all its own, comborando --playthrough judges the seed beatable.
-That last check is ours, independent of Archipelago's own fill and accessibility check.
+Every generated Ship2Ship slot is checked four ways: its output file equals the seed in the multidata's slot_data, the
+slot_data seed decodes, it carries in-game hints for both games (another player's advancement items among them, shown
+with their owner) and, when the slot's items are all its own, comborando --playthrough judges the seed beatable. The
+playthrough check is ours, independent of Archipelago's own fill and accessibility check.
 """
 import argparse
 import concurrent.futures
@@ -181,9 +182,26 @@ def check_ship2ship_slot(slot, info, multidata, bundle, comborando, expect, repo
                   f"effective {json.dumps(slot_data['effective'], sort_keys=True)[:160]}")
     if expect.get("other_items") and not others:
         raise ChecksFailed(f"slot {slot}: expected other players' items in this slot, found none")
+    check_hints(slot, from_slot_data, report)
     if expect.get("playthrough"):
         report.append(f"slot {slot}: " + playthrough(comborando, raw, files[0]))
     return files[0], raw
+
+
+def check_hints(slot, seed, report):
+    """The seed carries hints for both games, and another player's advancement item at one of this slot's checks is hinted
+    with its owner's name (the display name the seed carries for it)."""
+    hints = seed.get("hints", {})
+    if "oot" not in hints or "mm" not in hints:
+        raise ChecksFailed(f"slot {slot}: the seed has no in-game hints for {'OoT' if 'oot' not in hints else 'MM'}")
+    texts = [m["en"] for hint in hints["oot"] for m in hint["messages"]]
+    texts += [entry["text"] for entry in hints["mm"].get("gossipPool", [])]
+    advancement_names = {entry["displayName"] for entry in seed["foreign"] if entry.get("ap") and entry.get("advancement")}
+    hinted = sorted(name for name in advancement_names if any(name in text for text in texts))
+    if advancement_names and hinted == [] and hints["oot"]:
+        raise ChecksFailed(f"slot {slot}: {len(advancement_names)} advancement items of other players, none hinted")
+    report.append(f"slot {slot}: {len(hints['oot'])} OoT hints, {len(hints['mm'].get('gossipPool', []))} MM gossip "
+                  f"entries, {len(hinted)} of {len(advancement_names)} other-player advancement items hinted")
 
 
 def playthrough(comborando, raw, label):

@@ -127,6 +127,9 @@ Use a fresh file for each pass, and keep an OoT-100% test file for passes that s
 - [ ] A server whose certificate is not trusted (a self-signed one on another machine's address) is refused, once, with
       "certificate could not be verified" and the reason on the status line and in the console, and no `ws://` retry.
 - [ ] The console shows the room's messages, `!hint` works, and the pop-out window opens.
+- [ ] A slot's seed has gossip-stone hints (OoT) and gossip-stone/NPC hints (MM) like a normal seed, with the hint
+      settings the player chose; a stone naming a check that holds another player's item says "<Player>'s <Item>", never
+      the junk behind it; Ganondorf, the altar and Sheik say "another world" for an item that is not in this world.
 
 ## 9. Platforms
 

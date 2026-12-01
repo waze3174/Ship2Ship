@@ -4091,12 +4091,8 @@ static void RunComboFillBody(std::string inputSeed, ComboRando::ComboGenProgress
                 // game's boss only.
                 pareDownResult = ComboRando::PareDownPlaythrough(
                     result.spoilerJson, ootOracle, mmOracle, nullptr, sohDump, mmDump, ootCheckAreasCache,
-                    buildMmCheckAreas(mmDump),
-                    goal.hunt                                          ? ComboRando::MakeTriforceHuntGoal(goal.required)
-                    : (noLogic || games == ComboRando::COMBO_GAMES_MM) ? ComboRando::MmOnlyMajoraGoal
-                    : games == ComboRando::COMBO_GAMES_OOT             ? ComboRando::OotOnlyGanonGoal
-                                                                       : ComboRando::DefaultGanonMajoraGoal,
-                    !noLogic, mmStart, progress);
+                    buildMmCheckAreas(mmDump), ComboRando::RequirednessGoalFor(goal, games, noLogic), !noLogic, mmStart,
+                    progress);
             } else {
                 ComboLog::Info() << "[ComboShip] RunComboFill: pare-down skipped (no enabled hint surface needs "
                                     "requiredness)\n";

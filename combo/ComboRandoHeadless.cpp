@@ -226,6 +226,28 @@ int StartingGameConfigFromName(std::string name) {
     return name == "mm" ? 1 : name == "random" ? 2 : 0;
 }
 
+// checkName -> area (OOT, from the hint dump) and checkName -> region (MM, from its dump): the rollup the Way of the
+// Hero and Foolish hints are made from.
+struct HintCheckAreas {
+    std::unordered_map<std::string, std::string> oot, mm;
+};
+
+HintCheckAreas HintCheckAreasOf(const std::string& sohHintDump, const std::string& mmDump) {
+    HintCheckAreas areas;
+    try {
+        auto hd = nlohmann::json::parse(sohHintDump.empty() ? "{}" : sohHintDump);
+        for (auto& c : hd.value("checks", nlohmann::json::array())) {
+            std::string name = c.value("name", ""), area = c.value("area", "");
+            if (!name.empty() && !area.empty())
+                areas.oot.emplace(std::move(name), std::move(area));
+        }
+        const auto locHints = nlohmann::json::parse(mmDump).value("locationHints", nlohmann::json::object());
+        for (auto& [chk, region] : locHints.items())
+            areas.mm.emplace(chk, region.get<std::string>());
+    } catch (...) {}
+    return areas;
+}
+
 // Render the spoiler's "seed" (string or number) as a label.
 std::string SeedLabel(const nlohmann::json& spoiler) {
     if (spoiler.contains("seed")) {
@@ -688,17 +710,54 @@ static int Run(int argc, char** argv) {
         return world.session->Prepare(world.setup.sohDump, world.setup.mmDump, world.setup.forced);
     };
 
+    // The in-game hints of a finished world, from its own placements and the settings it was opened with. `others`
+    // are the checks that hold another player's item. Their items are not ours, and ours that no check here holds sit
+    // in other worlds, so the requiredness is optimistic about those: the pare-down owns them from the start. A walk
+    // that still cannot win leaves the Way of the Hero and Foolish hints out rather than call every item required.
+    auto buildHints = [&](ComboRando::OracleWorld& world, const std::vector<ComboRando::CwPlacement>& placements,
+                          const nlohmann::json& others, const nlohmann::json& foreign,
+                          const nlohmann::json& fillSpoiler) {
+        const ComboRando::AttemptConfig& cfg = world.config;
+        const std::string& sohDump = world.setup.sohDump;
+        const std::string& mmDump = world.setup.mmDump;
+        const std::string sohHintDump = SOH_DumpRandoHintData();
+        const std::string spoilerJson = fillSpoiler.dump();
+        const ComboRando::StartItems outsideWorld = ComboRando::ItemsOutsideWorld(*world.session, placements);
+        ComboRando::RequirednessResult requiredness;
+        if (ComboRando::NeedsRequirednessPareDown(sohHintDump, mmDump)) {
+            const HintCheckAreas areas = HintCheckAreasOf(sohHintDump, mmDump);
+            const bool noLogic = world.ootAccess == ComboRando::OotAccess::NO_LOGIC;
+            requiredness =
+                ComboRando::PareDownPlaythrough(spoilerJson, oot, mmO, nullptr, sohDump, mmDump, areas.oot, areas.mm,
+                                                ComboRando::RequirednessGoalFor(cfg.goal, cfg.games, noLogic), !noLogic,
+                                                world.mmStart, nullptr, outsideWorld);
+            if (MM_Restore)
+                MM_Restore();
+            if (!requiredness.baselineWon) {
+                std::cerr << "[comborando]   hints: the world cannot be won even with every item that is not in it; "
+                             "Way of the Hero and Foolish hints are left out\n";
+                requiredness = {};
+            }
+        }
+        const ComboRando::ApHintWorld apWorld = ComboRando::MakeApHintWorld(others, outsideWorld);
+        return ComboRando::Generate(world.masterSeed, sohDump, sohHintDump, mmDump, foreign, spoilerJson, requiredness,
+                                    cfg.games, &apWorld);
+    };
+
     // `finalize`: the placements (confined and forced ones included) into our consolidated seed. Another player's item
     // is written as native junk at its check; the oracle server then stamps the Archipelago seed (ComboApSeed.h).
     auto finalizeWorld = [&](ComboRando::OracleWorld& world, std::vector<ComboRando::CwPlacement>& placements,
-                             nlohmann::json& seedOut) -> std::string {
+                             const nlohmann::json& others, nlohmann::json& seedOut) -> std::string {
         if (!SOH_DumpSettings || !MM_DumpSettings)
             return "settings dump exports unavailable: rebuild soh.dll / 2ship.dll";
+        if (!SOH_DumpRandoHintData)
+            return "the hint-data export is unavailable: rebuild soh.dll";
         ComboRando::BakeCrossPlacedMmJunk(*world.session, placements);
         const nlohmann::json fillSpoiler =
             ComboRando::BuildFillSpoiler(*world.session, placements, 0, "archipelago oracle");
         seedOut =
             buildConsolidated(world.seedLabel, world.masterSeed, world.config, world.mmStart, world.setup, fillSpoiler);
+        seedOut["hints"] = buildHints(world, placements, others, seedOut["foreign"], fillSpoiler);
         return "";
     };
 
@@ -1317,19 +1376,7 @@ static int Run(int argc, char** argv) {
                 // Cross-hint data (Phase 2/3 mirror of RunComboFill, incl. the same area maps so the
                 // WotH/Foolish rollup matches in-game): needs this attempt's still-live oracle session.
                 sohHintDump = SOH_DumpRandoHintData ? SOH_DumpRandoHintData() : "";
-                std::unordered_map<std::string, std::string> ootAreas, mmAreas;
-                try {
-                    auto hd = nlohmann::json::parse(sohHintDump.empty() ? "{}" : sohHintDump);
-                    for (auto& c : hd.value("checks", nlohmann::json::array())) {
-                        std::string name = c.value("name", ""), area = c.value("area", "");
-                        if (!name.empty() && !area.empty())
-                            ootAreas.emplace(std::move(name), std::move(area));
-                    }
-                    auto d = nlohmann::json::parse(mmDump);
-                    const auto locHints = d.value("locationHints", nlohmann::json::object());
-                    for (auto& [chk, region] : locHints.items())
-                        mmAreas.emplace(chk, region.get<std::string>());
-                } catch (...) {}
+                const HintCheckAreas areas = HintCheckAreasOf(sohHintDump, mmDump);
                 const bool noLogic = ootAccess == ComboRando::OotAccess::NO_LOGIC;
                 // A hunt under NO_LOGIC has no meaningful requiredness (see RunComboFill) — skip it.
                 if (goal.hunt && noLogic)
@@ -1339,12 +1386,8 @@ static int Run(int argc, char** argv) {
                 else if (ComboRando::NeedsRequirednessPareDown(sohHintDump, mmDump))
                     // NO_LOGIC: gate requiredness on MM only (OOT may be unbeatable by design). Solo: its boss.
                     pareDownResult = ComboRando::PareDownPlaythrough(
-                        r.spoilerJson, oot, mmO, nullptr, sohDump, mmDump, ootAreas, mmAreas,
-                        goal.hunt ? ComboRando::MakeTriforceHuntGoal(goal.required)
-                        : (noLogic || games == ComboRando::COMBO_GAMES_MM) ? ComboRando::MmOnlyMajoraGoal
-                        : games == ComboRando::COMBO_GAMES_OOT             ? ComboRando::OotOnlyGanonGoal
-                                                                           : ComboRando::DefaultGanonMajoraGoal,
-                        !noLogic, mmStart);
+                        r.spoilerJson, oot, mmO, nullptr, sohDump, mmDump, areas.oot, areas.mm,
+                        ComboRando::RequirednessGoalFor(goal, games, noLogic), !noLogic, mmStart);
                 else
                     std::cout << "[comborando]   pare-down skipped (no enabled hint surface needs requiredness)\n";
             }

@@ -29,7 +29,8 @@
 //             classification (progression, useful, filler or trap), optional. Every location that is not
 //             neverReachable needs a placement. Returns the consolidated seed ("seed"), or writes it to "out" when
 //             given. Nothing else is ever written to disk. With "archipelago" the seed is the slot's Archipelago seed
-//             (ComboApSeed.h); without it, the plain one.
+//             (ComboApSeed.h); without it, the plain one. Either way it carries the in-game hints (CrossHints.h),
+//             built from this world's placements and the settings the seed was opened with.
 //   close     drops the session. The process lives until stdin closes.
 #pragma once
 
@@ -83,8 +84,10 @@ struct OracleBackend {
     nlohmann::json identity = nlohmann::json::object(); // hello's "library"
     // Fills `world` from the request (settings, setup, session); returns "" or why it cannot.
     std::function<std::string(const nlohmann::json& request, OracleWorld& world)> open;
-    // Builds the consolidated seed from the placements (confined and forced ones included); returns "" or why not.
-    std::function<std::string(OracleWorld& world, std::vector<CwPlacement>& placements, nlohmann::json& seedOut)>
+    // Builds the consolidated seed, hints included, from the placements (confined and forced ones included).
+    // `others` is the request's otherPlayersItems, empty for a plain seed; returns "" or why not.
+    std::function<std::string(OracleWorld& world, std::vector<CwPlacement>& placements, const nlohmann::json& others,
+                              nlohmann::json& seedOut)>
         finalize;
     std::function<void()> close; // restores the game-side state
 };
@@ -520,7 +523,8 @@ class OracleServer {
         if (!archipelago && !others.empty())
             return Fail(std::string("another player's item needs \"") + kApKey + "\" in the request");
         nlohmann::json seed;
-        error = backend_.finalize ? backend_.finalize(*world_, placements, seed) : "this oracle cannot finalize";
+        error =
+            backend_.finalize ? backend_.finalize(*world_, placements, others, seed) : "this oracle cannot finalize";
         if (!error.empty())
             return Fail(error);
         if (archipelago) {

@@ -245,6 +245,12 @@ add_executable(comboPlaythroughTest EXCLUDE_FROM_ALL tests/ComboPlaythroughTest.
 target_include_directories(comboPlaythroughTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(comboPlaythroughTest PRIVATE nlohmann_json::nlohmann_json)
 
+# Unit tests for the in-game hints of an Archipelago slot (CrossHints.h, and the pare-down's start items in
+# ComboPlaythrough.h): header code, no game DLL. Build with `cmake --build <dir> --target comboApHintsTest`, then run the exe.
+add_executable(comboApHintsTest EXCLUDE_FROM_ALL tests/ComboApHintsTest.cpp)
+target_include_directories(comboApHintsTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(comboApHintsTest PRIVATE nlohmann_json::nlohmann_json)
+
 # Unit tests for which slot each game's shared health state belongs to (ComboSharedHealthSlots.h): header code, no
 # game DLL. Build with `cmake --build <dir> --target comboSharedHealthSlotsTest`, then run the exe.
 add_executable(comboSharedHealthSlotsTest EXCLUDE_FROM_ALL tests/ComboSharedHealthSlotsTest.cpp)

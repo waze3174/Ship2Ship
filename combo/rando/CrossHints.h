@@ -18,7 +18,8 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 
-#include "ComboPlaythrough.h" // ParseSpoilerPlacements, RequirednessResult
+#include "ComboApSeed.h"      // ApShownName
+#include "ComboPlaythrough.h" // ParseSpoilerPlacements, RequirednessResult, StartItems
 #include "CrossWorldRando.h"  // CwRng
 
 namespace ComboRando {
@@ -187,6 +188,25 @@ inline constexpr const char* kGanondorfHintKey = "__GANONDORF__";
 // fishing pond): "__STATIC__<RandomizerHint enum name>", mapped back in SOH_ApplyComboHints.
 inline constexpr const char* kStaticHintPrefix = "__STATIC__";
 
+// Archipelago: what a slot's seed knows of the multiworld around it. Hints only ever name checks of this world, so a
+// location that holds another player's item is hinted as that item with its owner, and an item of this slot that sits
+// in another world is placed no more precisely than "another world".
+inline constexpr const char* kApElsewhereText = "another world";
+struct ApHintWorld {
+    // The seed's otherPlayersItems: {game, check, player, item, advancement, class}.
+    nlohmann::json others = nlohmann::json::array();
+    // Native names of this slot's own items that no check of this world holds, per game.
+    std::unordered_set<std::string> ootElsewhere, mmElsewhere;
+};
+
+inline ApHintWorld MakeApHintWorld(const nlohmann::json& others, const StartItems& outsideWorld) {
+    ApHintWorld world;
+    world.others = others;
+    world.ootElsewhere.insert(outsideWorld.oot.begin(), outsideWorld.oot.end());
+    world.mmElsewhere.insert(outsideWorld.mm.begin(), outsideWorld.mm.end());
+    return world;
+}
+
 // masterSeed: same seed the fill used (all randomness here derives from it, seeded independently via
 // the XOR tag, so hint generation is deterministic without perturbing the fill's own RNG stream).
 // sohDumpJson/mmDumpJson: the STATIC dumps (pool/items/advancement — mmDumpJson also carries
@@ -195,10 +215,13 @@ inline constexpr const char* kStaticHintPrefix = "__STATIC__";
 // hints.mm.itemLocations family-B upgrade). spoilerJson: the raw combined-fill spoiler (own-namespace
 // oot/mm placement maps + foreign[] — same shape RunPlaythrough/PareDownPlaythrough consume).
 // games (ComboGames.h): a solo seed only hints the played game's checks.
+// ap (Archipelago, null otherwise): the other players' items and this slot's items that went elsewhere. pareDown must
+// then be optimistic about those (PareDownPlaythrough's startItems), so a WotH area is one that is required whatever
+// else arrives; an area holding another player's advancement item is never foolish.
 inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJson, const std::string& sohHintDumpJson,
                                const std::string& mmDumpJson, const nlohmann::json& foreignArray,
                                const std::string& spoilerJson, const RequirednessResult& pareDown,
-                               ComboGames games = COMBO_GAMES_BOTH) {
+                               ComboGames games = COMBO_GAMES_BOTH, const ApHintWorld* ap = nullptr) {
     nlohmann::json out;
     out["version"] = 1;
     nlohmann::json ootHints = nlohmann::json::array();
@@ -298,6 +321,18 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
         return h;
     };
 
+    // Another player's item at a check of this world, as the item hint a template splices in. A check with no entry
+    // holds a native item.
+    std::unordered_map<std::string, nlohmann::json> otherItemHint; // "<checkGame>:<check>" -> item hint
+    if (ap) {
+        for (const auto& other : ap->others) {
+            const std::string shown =
+                ApShownName(other.value("player", std::string()), other.value("item", std::string()));
+            otherItemHint.emplace(other.value("game", std::string()) + ":" + other.value("check", std::string()),
+                                  nlohmann::json{ { "clear", { { "en", shown }, { "de", shown }, { "fr", shown } } } });
+        }
+    }
+
     // Family-B upgrade data (Phase 4 consumes this): MM items placed at an OOT check, keyed by the
     // MM item's own friendly name -> "in <area> (OOT)".
     for (auto& fm : foreignArray) {
@@ -343,6 +378,12 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
             }
         }
     }
+    // MM items of an Archipelago slot that sit in another world: its NPC hints name no check for them.
+    if (ap) {
+        for (const std::string& name : ap->mmElsewhere)
+            if (!mmItemLocations.contains(name))
+                mmItemLocations[name] = std::string("in ") + kApElsewhereText;
+    }
     // Full OOT check->placement index (unfiltered by advancement) — the always-hint checks below
     // may hold non-advancement items (e.g. a Piece of Heart at the Big Poes reward).
     std::unordered_map<std::string, size_t> ootPlacementIndex;
@@ -374,26 +415,13 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
             nonHintable.insert(sk.value("checkGame", "") + ":" + sk.value("checkName", ""));
     } catch (...) {}
 
-    std::vector<HintCandidate> candidates;
-    candidates.reserve(placements.size());
-    std::unordered_set<std::string> areaHasMajor; // native barren predicate: barren = no WotH + no major
-    for (auto& p : placements) {
-        if (!p.advancement)
-            continue; // junk is never hinted as WotH/Foolish/item content
-        if ((games == COMBO_GAMES_OOT && p.checkGame != GAME_OOT) ||
-            (games == COMBO_GAMES_MM && p.checkGame != GAME_MM))
-            continue; // a solo seed's other game is never played
-        HintCandidate c;
-        c.checkGame = p.checkGame;
-        c.checkName = p.check;
-        c.itemGame = p.itemGame;
-        c.itemKey = p.item;
-        std::string checkKey = (p.checkGame == GAME_OOT ? "oot:" : "mm:") + p.check;
-        auto reqIt = pareDown.requiredByCheck.find(checkKey);
-        c.required = reqIt != pareDown.requiredByCheck.end() && reqIt->second;
-        c.hintable = !nonHintable.count(checkKey);
-        if (p.checkGame == GAME_OOT) {
-            auto it = ootChecks.find(p.check);
+    // A check's own side of a candidate: its area, its kind and the text that places it.
+    auto describeCheck = [&](HintCandidate& c, GameId game, const std::string& check) {
+        c.checkGame = game;
+        c.checkName = check;
+        c.hintable = !nonHintable.count((game == GAME_OOT ? "oot:" : "mm:") + check);
+        if (game == GAME_OOT) {
+            auto it = ootChecks.find(check);
             if (it != ootChecks.end()) {
                 c.areaKey = "oot:" + it->second.area;
                 c.dungeon = it->second.dungeon;
@@ -402,17 +430,58 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
                 c.locationHint = it->second.locationHint;
             }
         } else {
-            auto it = mmLocationHints.find(p.check);
-            std::string region = it != mmLocationHints.end() ? it->second : p.check;
+            auto it = mmLocationHints.find(check);
+            std::string region = it != mmLocationHints.end() ? it->second : check;
             c.areaKey = "mm:" + region;
             c.overworld = true; // MM checks bucket into "Overworld" (no dungeon/song split exported)
             c.locationHint = { { "clear", { { "en", region }, { "de", region }, { "fr", region } } } };
         }
+    };
+    // A solo seed's other game is never played.
+    auto isUnplayedGame = [&](GameId checkGame) {
+        return (games == COMBO_GAMES_OOT && checkGame != GAME_OOT) || (games == COMBO_GAMES_MM && checkGame != GAME_MM);
+    };
+
+    std::vector<HintCandidate> candidates;
+    candidates.reserve(placements.size());
+    std::unordered_set<std::string> areaHasMajor; // native barren predicate: barren = no WotH + no major
+    for (auto& p : placements) {
+        if (!p.advancement)
+            continue; // junk is never hinted as WotH/Foolish/item content
+        if (isUnplayedGame(p.checkGame))
+            continue;
+        HintCandidate c;
+        describeCheck(c, p.checkGame, p.check);
+        c.itemGame = p.itemGame;
+        c.itemKey = p.item;
+        std::string checkKey = (p.checkGame == GAME_OOT ? "oot:" : "mm:") + p.check;
+        auto reqIt = pareDown.requiredByCheck.find(checkKey);
+        c.required = reqIt != pareDown.requiredByCheck.end() && reqIt->second;
         std::tie(c.itemHint, c.weight) = itemHintAndWeight(p.itemGame, p.item, c.required);
         c.itemHintMask = maskHint(p.checkGame, p.check, p.itemGame); // weight stays the true item's
         if (p.major && !c.areaKey.empty())
             areaHasMajor.insert(c.areaKey);
         candidates.push_back(std::move(c));
+    }
+    // Another player's advancement item is a major item of its area, so that area is never barren. It is never
+    // required for this slot's own goal either: nothing here can say what it unlocks elsewhere.
+    if (ap) {
+        for (const auto& other : ap->others) {
+            if (!other.value("advancement", false))
+                continue;
+            const std::string game = other.value("game", std::string());
+            const GameId checkGame = KeyToGameId(game);
+            if (isUnplayedGame(checkGame))
+                continue;
+            HintCandidate c;
+            describeCheck(c, checkGame, other.value("check", std::string()));
+            c.itemGame = checkGame;
+            c.itemKey = other.value("item", std::string());
+            c.itemHint = otherItemHint.at(game + ":" + c.checkName);
+            if (!c.areaKey.empty())
+                areaHasMajor.insert(c.areaKey);
+            candidates.push_back(std::move(c));
+        }
     }
 
     // Required / foolish AREA pools (native's WotH/Foolish hint an area, not a specific item).
@@ -460,7 +529,8 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
     auto itemAreaText = [&](const char* itemName, bool yourPocket = false) -> std::optional<Tri> {
         auto it = findOotItem(itemName);
         if (it == placements.end())
-            return std::nullopt;
+            return ap && ap->ootElsewhere.count(itemName) ? std::optional<Tri>(EnglishOnly(kApElsewhereText))
+                                                          : std::nullopt;
         if (it->checkGame != GAME_OOT) {
             auto mk = mmLocationHints.find(it->check);
             return areaText("mm:" + (mk != mmLocationHints.end() ? mk->second : it->check));
@@ -574,9 +644,6 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
         for (const StaticItemHint& sh : kStaticItemHints) {
             if (options.value(sh.option, 0) == 0)
                 continue;
-            auto it = findOotItem(sh.item);
-            if (it == placements.end())
-                continue;
             const std::optional<Tri> area = itemAreaText(sh.item, sh.yourPocket);
             if (!area)
                 continue;
@@ -591,7 +658,9 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
                                  { "messages", std::move(msgs) } });
             // Native FindItemsAndMarkHinted marks the hinted check hint-accessible so the stones
             // never re-target it; reserve it from the weighted loop the same way.
-            usedCheckKeys.insert((it->checkGame == GAME_OOT ? "oot:" : "mm:") + it->check);
+            auto it = findOotItem(sh.item);
+            if (it != placements.end())
+                usedCheckKeys.insert((it->checkGame == GAME_OOT ? "oot:" : "mm:") + it->check);
         }
     }
 
@@ -692,6 +761,12 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
                 nlohmann::json itemHint = itemHintAndWeight(placed.itemGame, placed.item, false).first;
                 // Unfiltered by advancement, so this check can hold a disguised trap — hint the disguise.
                 nlohmann::json itemMask = maskHint(GAME_OOT, checkName, placed.itemGame);
+                // The placement is the native junk standing in for another player's item: hint that item.
+                const auto heldByOther = otherItemHint.find(checkKey);
+                if (heldByOther != otherItemHint.end()) {
+                    itemHint = heldByOther->second;
+                    itemMask = nlohmann::json();
+                }
                 Tri msg = PickTemplate(locIt->second.locationHint, hintClarity, rng);
                 ReplacePlaceholder(msg, 1, PickTemplate(itemHint, hintClarity, rng, MaskOrNull(itemMask)));
                 uint8_t copies = std::min<uint8_t>(preset.alwaysCopies, static_cast<uint8_t>(totalStones));
