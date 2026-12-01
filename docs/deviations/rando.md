@@ -3121,7 +3121,8 @@ The client reports every obtained check (`ObtainedLocations`), and a release mar
 released game are sent to the server and other players get their items; the room's own release rules are not ours to
 second-guess. Per game releases every remaining location of the game, whatever it holds: this slot's own items, this slot's
 items of the other game, and other players' items, which only get marked (`ComboRelease::WhatAReleaseGives`, shared by both
-games and unit-tested): a trap of this slot's own is skipped, another player's is theirs and is sent like their other items.
+games and unit-tested). Traps are skipped: this slot's own is marked and never sprung, and another player's (the item class
+`trap` the seed carries, `ForeignItem::apTrap`, never the name) stays unchecked, for the player to pick up by hand.
 One thing is different there: the collecting half takes the other game's checks by the foreign-item
 sentinel, which in an Archipelago seed is also what another player's item is. It now leaves those alone
 (`ComboRelease::CollectedWithTheReleasedGame`, with `HoldsOtherPlayersItem` in each game), so beating Majora per game does

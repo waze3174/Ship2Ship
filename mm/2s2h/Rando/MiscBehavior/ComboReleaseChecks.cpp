@@ -69,11 +69,12 @@ ComboRelease::ReleaseGives WhatReleasing(RandoCheckId rc, RandoItemId placed, co
         if (foreign == nullptr) {
             SPDLOG_WARN("[ComboShip] release: MM foreign sentinel at '{}' has no foreign-map entry; dropping",
                         Rando::StaticData::GetCheckDisplayName(rc));
-            return ComboRelease::ReleaseGives::kNothing;
+            return ComboRelease::ReleaseGives::kMarkOnly;
         }
     }
     return ComboRelease::WhatAReleaseGives(placed == RI_TRAP, placed == RI_COMBO_FOREIGN,
-                                           foreign != nullptr && foreign->trap, foreign != nullptr && foreign->ap);
+                                           foreign != nullptr && foreign->trap, foreign != nullptr && foreign->ap,
+                                           foreign != nullptr && foreign->apTrap);
 }
 
 // A check holding an Ocarina of Time item: the item goes to OoT's save like any pickup's, and to teammates.
@@ -103,7 +104,8 @@ void ReleaseCheck(RandoCheckId rc) {
     MarkCollected(check);
     const ComboRando::ForeignItem* foreign = nullptr;
     switch (WhatReleasing(rc, placed, foreign)) {
-        case ComboRelease::ReleaseGives::kNothing:
+        case ComboRelease::ReleaseGives::kSkip:
+        case ComboRelease::ReleaseGives::kMarkOnly:
             return;
         case ComboRelease::ReleaseGives::kThisGame:
             ReleaseNative(rc, placed);
@@ -147,7 +149,14 @@ template <class Wanted> int ReleaseWhere(Wanted wanted) {
 // Whether releasing the check hands the player an item: not a trap, and not another player's item (Archipelago).
 bool GivesItem(RandoCheckId rc) {
     const ComboRando::ForeignItem* foreign = nullptr;
-    return WhatReleasing(rc, RANDO_SAVE_CHECKS[rc].randoItemId, foreign) != ComboRelease::ReleaseGives::kNothing;
+    return ComboRelease::ReleaseGivesAnItem(WhatReleasing(rc, RANDO_SAVE_CHECKS[rc].randoItemId, foreign));
+}
+
+// The checks a release takes: the remaining ones, but not another player's trap, which stays unchecked.
+bool IsReleasable(RandoCheckId rc) {
+    const ComboRando::ForeignItem* foreign = nullptr;
+    return IsRemainingCheck(rc) &&
+           WhatReleasing(rc, RANDO_SAVE_CHECKS[rc].randoItemId, foreign) != ComboRelease::ReleaseGives::kSkip;
 }
 
 } // namespace
@@ -158,7 +167,7 @@ extern "C" COMBO_EXPORT int MM_ReleaseRemainingChecks(void) try {
     if (!IS_RANDO || gSaveContext.fileNum == 0xFF) {
         return ComboRelease::kCannotRelease;
     }
-    const int released = ReleaseWhere(IsRemainingCheck);
+    const int released = ReleaseWhere(IsReleasable);
     Notification::Emit({ .message = ComboRelease::ReleasedMessage(released), .suffix = ComboRelease::kMmName });
     SPDLOG_INFO("[ComboShip] MM_ReleaseRemainingChecks: released {} checks", released);
     return released;
@@ -177,7 +186,7 @@ extern "C" COMBO_EXPORT int MM_ReleaseAllRemainingChecks(int fileNum) try {
     if (!IS_RANDO || gSaveContext.fileNum != fileNum) {
         return ComboRelease::kCannotRelease;
     }
-    const int released = ReleaseWhere(IsRemainingCheck);
+    const int released = ReleaseWhere(IsReleasable);
     SPDLOG_INFO("[ComboShip] MM_ReleaseAllRemainingChecks: released {} checks", released);
     return released;
 } catch (const std::exception& e) {

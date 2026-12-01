@@ -62,21 +62,29 @@ inline constexpr const char* kReleasedContainerKey = "released";
 inline constexpr const char* kOotName = "Ocarina of Time";
 inline constexpr const char* kMmName = "Majora's Mask";
 
-// What releasing one check hands the player. Every remaining check is marked obtained whatever it holds, another
-// player's item included (in an Archipelago file the mark is what sends the check, and the other player gets the item:
-// that is what a release is), so this is only about the item itself. A trap of this slot's own is never sprung and
-// never sent on; an item of this slot's own game is given; one of the other game is delivered there; another player's
-// item (Archipelago) is theirs, and a trap among them stays theirs too.
-enum class ReleaseGives { kNothing, kThisGame, kOtherGame };
+// What releasing one check does. A release marks every remaining check obtained whatever it holds, another player's
+// item included (in an Archipelago file the mark is what sends the check, and the other player gets the item: that is
+// what a release is), except another player's trap: that one stays unchecked, for the player to pick up by hand. A trap
+// of this slot's own is marked and never sprung. An item of this slot's own game is given, one of the other game is
+// delivered there, and another player's is theirs, so only marked.
+enum class ReleaseGives { kSkip, kMarkOnly, kThisGame, kOtherGame };
 
-inline ReleaseGives WhatAReleaseGives(bool placedTrap, bool foreignSentinel, bool foreignTrap, bool otherPlayersItem) {
+inline ReleaseGives WhatAReleaseGives(bool placedTrap, bool foreignSentinel, bool foreignTrap, bool otherPlayersItem,
+                                      bool otherPlayersTrap) {
+    if (otherPlayersTrap) {
+        return ReleaseGives::kSkip;
+    }
     if (placedTrap) {
-        return ReleaseGives::kNothing;
+        return ReleaseGives::kMarkOnly;
     }
     if (!foreignSentinel) {
         return ReleaseGives::kThisGame;
     }
-    return foreignTrap || otherPlayersItem ? ReleaseGives::kNothing : ReleaseGives::kOtherGame;
+    return foreignTrap || otherPlayersItem ? ReleaseGives::kMarkOnly : ReleaseGives::kOtherGame;
+}
+
+inline bool ReleaseGivesAnItem(ReleaseGives gives) {
+    return gives == ReleaseGives::kThisGame || gives == ReleaseGives::kOtherGame;
 }
 
 // Whether the collecting half of a release takes a check of the other game: it holds the released game's item (the

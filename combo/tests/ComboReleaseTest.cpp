@@ -134,18 +134,26 @@ void TestTheCollectingHalfLeavesOtherPlayersItemsAlone() {
 
 void TestAReleaseGivesOnlyWhatIsThisSlotsAndAlwaysMarksTheCheck() {
     using ComboRelease::ReleaseGives;
-    // (placed trap, foreign sentinel, foreign trap, another player's item)
-    CHECK(ComboRelease::WhatAReleaseGives(false, false, false, false) ==
-          ReleaseGives::kThisGame); // an item of the game
-    CHECK(ComboRelease::WhatAReleaseGives(false, true, false, false) == ReleaseGives::kOtherGame); // the other game's
-    CHECK(ComboRelease::WhatAReleaseGives(true, false, false, false) == ReleaseGives::kNothing);   // this slot's trap
-    CHECK(ComboRelease::WhatAReleaseGives(false, true, true, false) ==
-          ReleaseGives::kNothing); // a trap of the other game
+    const auto gives = [](bool placedTrap, bool sentinel, bool foreignTrap, bool otherPlayers, bool otherPlayersTrap) {
+        return ComboRelease::WhatAReleaseGives(placedTrap, sentinel, foreignTrap, otherPlayers, otherPlayersTrap);
+    };
+    // A normal combo seed: an item of the game is given, one of the other game is delivered there, this slot's own trap
+    // is marked and never sprung.
+    CHECK(gives(false, false, false, false, false) == ReleaseGives::kThisGame);
+    CHECK(gives(false, true, false, false, false) == ReleaseGives::kOtherGame);
+    CHECK(gives(true, false, false, false, false) == ReleaseGives::kMarkOnly);
+    CHECK(gives(false, true, true, false, false) == ReleaseGives::kMarkOnly);
     // An Archipelago seed: an Ocarina of Time location that holds another player's item, released by beating Ganon
-    // under Per game. The release marks the check obtained (the client then sends it, and that player gets the item)
-    // and gives this slot nothing; a trap among another player's items is theirs too.
-    CHECK(ComboRelease::WhatAReleaseGives(false, true, false, true) == ReleaseGives::kNothing);
-    CHECK(ComboRelease::WhatAReleaseGives(false, true, true, true) == ReleaseGives::kNothing);
+    // under Per game. The release marks it obtained (the client sends it and that player gets the item) and gives this
+    // slot nothing.
+    CHECK(gives(false, true, false, true, false) == ReleaseGives::kMarkOnly);
+    // Another player's trap is not released: the check stays unchecked, for the player to pick up by hand.
+    CHECK(gives(false, true, false, true, true) == ReleaseGives::kSkip);
+    // Only items that are this slot's are given.
+    CHECK(ComboRelease::ReleaseGivesAnItem(ReleaseGives::kThisGame));
+    CHECK(ComboRelease::ReleaseGivesAnItem(ReleaseGives::kOtherGame));
+    CHECK(!ComboRelease::ReleaseGivesAnItem(ReleaseGives::kMarkOnly));
+    CHECK(!ComboRelease::ReleaseGivesAnItem(ReleaseGives::kSkip));
     Slot slot;
     const Plan plan = slot.Kill(Mode::kPerGame, 0);
     CHECK(plan.release[0]); // every remaining Ocarina of Time location is in the release, whatever it holds

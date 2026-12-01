@@ -133,6 +133,9 @@ struct ForeignItem {
     // is the item's Archipelago name and displayName already reads "<Player>'s <Item>". Never granted, never sent to
     // the other game; drawn as the Archipelago item model (apLook).
     bool ap = false;
+    // The other player's item is a trap by the item class the apworld gave it (apClass "trap"). `trap` stays false for
+    // it: that flag springs a trap on the finder, and this is not the finder's to spring.
+    bool apTrap = false;
     std::string apPlayer;
     ApLook apLook = ApLook::Junk; // which Archipelago model the item is drawn as
     bool HasDisguise() const {
@@ -577,6 +580,7 @@ inline std::unordered_map<std::string, ForeignItem> LoadForeignForGame(int slot,
             fi.shared = fm.value("shared", false);
             // Absent in every seed but an Archipelago slot's.
             fi.ap = fm.value("ap", false);
+            fi.apTrap = fi.ap && fm.value("apClass", "") == kApClassTrap;
             fi.apPlayer = fm.value("apPlayer", "");
             fi.apLook = ApLookFromClass(fm.value("apClass", ""), fi.advancement);
             // Absent in pre-category saves -> empty -> consumers fall back to advancement.

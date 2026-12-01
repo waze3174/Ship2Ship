@@ -106,6 +106,19 @@ void TestTheForeignEntryDescribesTheOtherPlayersItem() {
     CHECK(!trap.contains("trap")); // nothing is granted for another player's item, so no trap fires here
 }
 
+// The release leaves another player's trap unchecked, so the loader says which entries are traps, by the class the
+// apworld gave the item and not by its name; the flag that springs a trap on the finder stays off for them.
+void TestAnotherPlayersTrapIsKnownByItsClass() {
+    json seed = ApSeed();
+    seed["foreign"] =
+        json::array({ ApForeignEntry(Other("oot", "Trap Chest", "Impa", "Rupees (50)", false, kApClassTrap)),
+                      ApForeignEntry(Other("oot", "Plain Chest", "Impa", "Bomb Trap", false, kApClassFiller)) });
+    Combo_SetForeignJson(seed.dump().c_str());
+    const auto oot = LoadForeignForGame(0, GAME_OOT);
+    CHECK(oot.at("Trap Chest").ap && oot.at("Trap Chest").apTrap && !oot.at("Trap Chest").trap);
+    CHECK(oot.at("Plain Chest").ap && !oot.at("Plain Chest").apTrap); // a name is no class
+}
+
 void TestAnItemWithNoClassTakesItsLookFromItsImportance() {
     const json important = ApForeignEntry(Other("oot", "Kokiri Chest", "Zelda", "Hookshot", true));
     CHECK(important[kApForeignClassKey] == kApClassProgression && important["category"] == kApMajorCategory);
@@ -192,6 +205,7 @@ void TestTheLoaderReadsTheForeignKind() {
     const ForeignItem& cross = oot.at("Link Gift");
     CHECK(!cross.ap && cross.itemGame == GAME_MM && ShownForeignName(cross, nullptr) == "Hookshot (MM)");
 
+    CHECK(!hookshot.apTrap && !rupees.apTrap && !magic.apTrap && !cross.apTrap);
     CHECK(LoadForeignByItem(0, GAME_MM).count("Hookshot") == 1);
     CHECK(LoadForeignByItem(0, GAME_OOT).empty()); // another player's item is not one of this game's items
     Combo_SetForeignJson(nullptr);
@@ -382,6 +396,7 @@ void TestSentLocationsFollowTheObtainedChecksIncludingTheOtherPlayersItems() {
 int main() {
     TestNamesDropTheGameTag();
     TestTheForeignEntryDescribesTheOtherPlayersItem();
+    TestAnotherPlayersTrapIsKnownByItsClass();
     TestAnItemWithNoClassTakesItsLookFromItsImportance();
     TestEachClassHasItsModelAndContainerLook();
     TestUnsafeTextBecomesSafeText();

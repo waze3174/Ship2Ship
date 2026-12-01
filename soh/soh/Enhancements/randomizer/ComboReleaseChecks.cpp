@@ -158,11 +158,12 @@ ComboRelease::ReleaseGives WhatReleasing(RandomizerCheck rc, RandomizerGet place
         if (foreign == nullptr) {
             SPDLOG_WARN("[ComboShip] release: OOT foreign sentinel at '{}' has no foreign-map entry; dropping",
                         checkName);
-            return ComboRelease::ReleaseGives::kNothing;
+            return ComboRelease::ReleaseGives::kMarkOnly;
         }
     }
     return ComboRelease::WhatAReleaseGives(placed == RG_ICE_TRAP, placed == RG_COMBO_FOREIGN,
-                                           foreign != nullptr && foreign->trap, foreign != nullptr && foreign->ap);
+                                           foreign != nullptr && foreign->trap, foreign != nullptr && foreign->ap,
+                                           foreign != nullptr && foreign->apTrap);
 }
 
 // A check holding a Majora's Mask item: the item goes to MM's save like any pickup's, and to teammates.
@@ -186,7 +187,8 @@ void ReleaseNative(RandomizerCheck rc) {
 void GiveCheckItem(RandomizerCheck rc, RandomizerGet placed) {
     const ComboRando::ForeignItem* foreign = nullptr;
     switch (WhatReleasing(rc, placed, foreign)) {
-        case ComboRelease::ReleaseGives::kNothing:
+        case ComboRelease::ReleaseGives::kSkip:
+        case ComboRelease::ReleaseGives::kMarkOnly:
             return;
         case ComboRelease::ReleaseGives::kThisGame:
             ReleaseNative(rc);
@@ -263,8 +265,16 @@ template <class Wanted> std::vector<RandomizerCheck> ReleaseWhere(Wanted wanted)
 // Whether releasing the check hands the player an item: not a trap, and not another player's item (Archipelago).
 bool GivesItem(RandomizerCheck rc) {
     const ComboRando::ForeignItem* foreign = nullptr;
-    return WhatReleasing(rc, Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet(), foreign) !=
-           ComboRelease::ReleaseGives::kNothing;
+    return ComboRelease::ReleaseGivesAnItem(
+        WhatReleasing(rc, Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet(), foreign));
+}
+
+// The checks a release takes: the remaining ones, but not another player's trap, which stays unchecked.
+bool IsReleasable(RandomizerCheck rc) {
+    const ComboRando::ForeignItem* foreign = nullptr;
+    return IsRemaining(rc) &&
+           WhatReleasing(rc, Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet(), foreign) !=
+               ComboRelease::ReleaseGives::kSkip;
 }
 
 // A row the tracker shows and counts without it being a check to release, such as a shop's unshuffled slots under
@@ -293,7 +303,7 @@ int ReleaseAllRemaining() {
     int shownRows = 0;
     {
         SaveBatch saveBatch;
-        released = ReleaseWhere(IsRemaining);
+        released = ReleaseWhere(IsReleasable);
         shownRows = MarkShownRowsCollected();
         CheckTracker::SpoilAreasFromChecks(released);
         CheckTracker::RecalculateAllAreaTotals();
