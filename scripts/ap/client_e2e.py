@@ -112,21 +112,31 @@ class Harness:
         self.console_dumps = queue.Queue()
         self.hint_dumps = queue.Queue()
         self.log_lines = []
+        # stderr gets its own pipe: the websocket library logs to stderr from its own thread, and merged into stdout
+        # its text could land inside a STATE line.
         self.process = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True, bufsize=1)
+                                        stderr=subprocess.PIPE, text=True, bufsize=1)
         threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._read_stderr, daemon=True).start()
 
     def _read(self):
         for line in self.process.stdout:
             line = line.rstrip("\n")
-            if line.startswith("STATE "):
-                self.lines.put(json.loads(line[6:]))
-            elif line.startswith("HINTS "):
-                self.hint_dumps.put(json.loads(line[6:]))
-            elif line.startswith("CONSOLE "):
-                self.console_dumps.put(json.loads(line[8:])["lines"])
-            else:
-                self.log_lines.append(line)
+            try:
+                if line.startswith("STATE "):
+                    self.lines.put(json.loads(line[6:]))
+                elif line.startswith("HINTS "):
+                    self.hint_dumps.put(json.loads(line[6:]))
+                elif line.startswith("CONSOLE "):
+                    self.console_dumps.put(json.loads(line[8:])["lines"])
+                else:
+                    self.log_lines.append(line)
+            except (json.JSONDecodeError, KeyError) as error:
+                self.log_lines.append(f"unreadable line ({error}): {line[:200]}")
+
+    def _read_stderr(self):
+        for line in self.process.stderr:
+            self.log_lines.append(line.rstrip("\n"))
 
     def send(self, command):
         self.process.stdin.write(command + "\n")
