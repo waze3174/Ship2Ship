@@ -383,6 +383,14 @@ inline ApFileRecord ApFileRecordOf(const nlohmann::json& combo) {
     return record;
 }
 
+// The label the file select draws on an Archipelago file, in the quest label box where other files show their mode
+// (ComboMode.h). A file with no Archipelago record has no badge; its own label shows.
+inline constexpr const char* kApBadgeLabel = "AP";
+
+inline const char* ApBadgeLabelOf(const nlohmann::json& combo) {
+    return ApFileRecordOf(combo).valid ? kApBadgeLabel : nullptr;
+}
+
 // Writes into the save's record; both do nothing for a save that has none.
 inline void ApStoreReceivedIndex(nlohmann::json& combo, int index) {
     const auto block = combo.find(kApKey);

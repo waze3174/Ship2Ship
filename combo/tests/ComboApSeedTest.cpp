@@ -3,9 +3,11 @@
 // Tests for the Archipelago slot seed (ComboApSeed.h) and the foreign kind it adds (CrossForeign.h): what a stamped
 // seed holds, what the loaders make of it, and which seeds are refused. Build and run: `cmake --build <dir> --target
 // comboApSeedTest`, then run the exe; it exits 0 when every check passes.
+#include <cstring>
 #include <string>
 
 #include "rando/ComboApSeed.h"
+#include "rando/ComboMode.h"
 #include "ComboTestCheck.h"
 
 namespace {
@@ -357,6 +359,15 @@ void TestAFileWithoutARecordOrWithABadOneHasNone() {
     CHECK(!ApFileRecordOf(combo).valid);
 }
 
+void TestOnlyAnArchipelagoFileShowsTheBadge() {
+    json combo = { { kApKey, ApSaveRecord(ApSeed()) } };
+    CHECK(std::string(ApBadgeLabelOf(combo)) == "AP");
+    CHECK(std::strlen(kApBadgeLabel) <= static_cast<size_t>(kSlotLabelMaxLen)); // it fits the label box
+    CHECK(ApBadgeLabelOf(json::object()) == nullptr);
+    CHECK(ApBadgeLabelOf(json{ { kApKey, { { kApSlotNameKey, "Link" } } } }) == nullptr); // no room: not a usable file
+    CHECK(ApBadgeLabelOf(json{ { kApKey, 3 } }) == nullptr);
+}
+
 void TestSentLocationsFollowTheObtainedChecksIncludingTheOtherPlayersItems() {
     // Collecting "Kokiri Chest" (another player's item) marks it obtained like any check, so it is reported.
     const auto sent = ApSentLocations(R"(["Kokiri Chest","Deku Reward"])", R"(["Moon Pot"])");
@@ -388,6 +399,7 @@ int main() {
     TestTheSaveRecordNamesTheSlotAndStartsAtNothingReceived();
     TestTheFileRecordReadsBackWhatWasStored();
     TestAFileWithoutARecordOrWithABadOneHasNone();
+    TestOnlyAnArchipelagoFileShowsTheBadge();
     TestSentLocationsFollowTheObtainedChecksIncludingTheOtherPlayersItems();
     if (ComboTest::gFailures != 0) {
         std::cerr << ComboTest::gFailures << " of " << ComboTest::gChecks << " checks failed\n";

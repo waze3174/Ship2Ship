@@ -5142,8 +5142,21 @@ static void Combo_InitBackToBackSlot(int fileNum) {
                      << (quest == ComboRando::OOT_QUEST_MQ ? " Master Quest" : "") << ", then vanilla MM)";
 }
 
-// The label the OoT file select draws on a slot (ComboRando::ComboModeLabel: static strings, or nullptr for none).
+// The Archipelago badge of a slot whose container holds a combo.archipelago record, nullptr for any other slot.
+static const char* Combo_SlotApBadge(int fileNum) {
+    if (!ComboIsValidSlot(fileNum))
+        return nullptr;
+    std::lock_guard<std::mutex> lk(g_containerMutex);
+    auto& c = LoadOrCreateContainer(fileNum);
+    auto combo = c.find("combo");
+    return combo == c.end() ? nullptr : ComboRando::ApBadgeLabelOf(*combo);
+}
+
+// The label the OoT file select draws on a slot: the Archipelago badge, else its mode's (ComboRando::ComboModeLabel).
+// Static strings, or nullptr for none.
 static const char* Combo_SlotModeLabel(int fileNum) {
+    if (const char* apBadge = Combo_SlotApBadge(fileNum))
+        return apBadge;
     return ComboRando::ComboModeLabel(Combo_GetSlotMode(fileNum));
 }
 
