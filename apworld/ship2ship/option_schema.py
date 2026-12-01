@@ -75,8 +75,16 @@ class StartingItem:
 
 @dataclass(frozen=True)
 class StartingItems:
-    default: Mapping[str, int]  # Majora's Mask's own kit
+    default_list: Tuple[str, ...]  # Majora's Mask's own kit, in the order the game lists it
     items: Tuple[StartingItem, ...]  # every item the list may hold, in the menu's order
+
+    @property
+    def default(self) -> Dict[str, int]:
+        """The kit as {item: count}."""
+        counts: Dict[str, int] = {}
+        for name in self.default_list:
+            counts[name] = counts.get(name, 0) + 1
+        return counts
 
     def item(self, key: str) -> StartingItem:
         for item in self.items:
@@ -122,7 +130,7 @@ def _trick_of(raw: Mapping[str, Any]) -> Trick:
 
 def _starting_items_of(raw: Mapping[str, Any]) -> StartingItems:
     return StartingItems(
-        default=dict(raw["default"]),
+        default_list=tuple(raw["default"]),
         items=tuple(StartingItem(i["key"], i["label"], i["category"], i["max"]) for i in raw["items"]))
 
 
@@ -146,20 +154,28 @@ def option_schema() -> OptionSchema:
 
 
 def starting_items_list(counts: Mapping[str, int], schema: OptionSchema = None) -> List[str]:
-    """The starting items as the game's list: each item as many times as asked, in the menu's order. A name the menu
-    does not offer, or more of an item than it lets a player add, is a ValueError."""
+    """The starting items as the game's list. The game's own kit comes first, in the order the game lists it, so the
+    default asks for exactly the list the game starts with (the order is part of a seed's hash); the rest follow in the
+    menu's order. A name the menu does not offer, or more of an item than it lets a player add, is a ValueError."""
     schema = schema or option_schema()
     known = {item.key for item in schema.starting_items.items}
     unknown = sorted(set(counts) - known)
     if unknown:
         raise ValueError(f"{MM_STARTING_ITEMS_KEY}: {', '.join(unknown)} is not a starting item")
-    listed: List[str] = []
+    remaining: Dict[str, int] = {}
     for item in schema.starting_items.items:
         count = int(counts.get(item.key, 0))
         if count > item.most:
             raise ValueError(f"{MM_STARTING_ITEMS_KEY}: {item.key} ({item.label}) can be added up to {item.most} times, "
                              f"not {count}")
-        listed.extend([item.key] * max(count, 0))
+        remaining[item.key] = max(count, 0)
+    listed: List[str] = []
+    for key in schema.starting_items.default_list:
+        if remaining.get(key, 0) > 0:
+            listed.append(key)
+            remaining[key] -= 1
+    for item in schema.starting_items.items:
+        listed.extend([item.key] * remaining[item.key])
     return listed
 
 

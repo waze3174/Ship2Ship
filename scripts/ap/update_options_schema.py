@@ -256,11 +256,9 @@ def tricks_of(dump, lang):
 
 
 def starting_items_of(dump):
-    """{default: {item: count}, items: [...]}: the kit as counts, and every item the menu offers in its order."""
-    kit = {}
-    for name in dump["default"]:
-        kit[name] = kit.get(name, 0) + 1
-    return {"default": kit,
+    """{default: [item, ...], items: [...]}: the kit in the order the game lists it (a seed's hash depends on that order),
+    and every item the menu offers in its order."""
+    return {"default": list(dump["default"]),
             "items": [{"key": i["name"], "label": i["label"], "category": i["category"], "max": i["max"]}
                       for i in dump["items"]]}
 
@@ -299,7 +297,10 @@ def starting_items_reference(schema):
     rows = ["| Item | Name in the game | Kind | Most |", "| --- | --- | --- | --- |"]
     for item in items["items"]:
         rows.append(f"| `{item['key']}` | {item['label']} | {item['category']} | {item['max']} |")
-    kit = ", ".join(f"`{name}`" + (f" x{count}" if count > 1 else "") for name, count in items["default"].items())
+    counts = {}
+    for name in items["default"]:
+        counts[name] = counts.get(name, 0) + 1
+    kit = ", ".join(f"`{name}`" + (f" x{count}" if count > 1 else "") for name, count in counts.items())
     intro = ("# Majora's Mask starting items\n\n"
              "`mm_starting_items` is a list of `item: how many`. Name an item by its first column. Leaving the option out "
              f"starts with the game's own kit ({kit}); an empty list (`{{}}`) starts with nothing. This list is written "

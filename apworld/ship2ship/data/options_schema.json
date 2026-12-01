@@ -897,12 +897,12 @@
    }
   ],
   "startingItems": {
-   "default": {
-    "RI_OCARINA": 1,
-    "RI_PROGRESSIVE_SWORD": 1,
-    "RI_SHIELD_HERO": 1,
-    "RI_SONG_TIME": 1
-   },
+   "default": [
+    "RI_PROGRESSIVE_SWORD",
+    "RI_SHIELD_HERO",
+    "RI_OCARINA",
+    "RI_SONG_TIME"
+   ],
    "items": [
     {
      "category": "Inventory",

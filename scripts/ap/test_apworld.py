@@ -556,10 +556,12 @@ class OptionSchemaTest(unittest.TestCase):
     def test_starting_items_become_the_games_list_in_the_menus_order(self):
         schema = self.schema
         kit = option_schema.starting_items_list(schema.starting_items.default, schema)
-        self.assertEqual(sorted(kit), sorted(["RI_PROGRESSIVE_SWORD", "RI_SHIELD_HERO", "RI_OCARINA", "RI_SONG_TIME"]))
+        # The game's own kit, in the order the game lists it: a default YAML must ask for exactly that list.
+        self.assertEqual(kit, ["RI_PROGRESSIVE_SWORD", "RI_SHIELD_HERO", "RI_OCARINA", "RI_SONG_TIME"])
+        self.assertEqual(kit, list(schema.starting_items.default_list))
         self.assertEqual(option_schema.starting_items_list({}, schema), [])
         self.assertEqual(option_schema.starting_items_list({"RI_PROGRESSIVE_SWORD": 2, "RI_OCARINA": 1}, schema),
-                         ["RI_OCARINA", "RI_PROGRESSIVE_SWORD", "RI_PROGRESSIVE_SWORD"])
+                         ["RI_PROGRESSIVE_SWORD", "RI_OCARINA", "RI_PROGRESSIVE_SWORD"])
         with self.assertRaises(ValueError):
             option_schema.starting_items_list({"RI_OCARINA": 2}, schema)
         with self.assertRaises(ValueError):

@@ -251,8 +251,8 @@ inline std::vector<std::string> StartingItemsLines(const nlohmann::json& game, c
         notes.push_back("mm_starting_items: " + name + " is not an item the game's menu offers; left out");
     }
     std::map<std::string, int> kit;
-    for (const auto& [name, count] : schema.at("default").items()) {
-        kit[name] = count.get<int>();
+    for (const auto& name : schema.at("default")) {
+        ++kit[name.get<std::string>()];
     }
     if (kept == kit) {
         return {};
