@@ -14,8 +14,8 @@ Archipelago locations. Checks that nothing can ever reach with every item are le
 ## Where does the logic come from?
 
 From Ship2Ship's generator, `comborando`, which this world asks for every access rule. There is no second copy of the
-logic in Python, so the multiworld is beatable by the same rules the game plays by. The cost is that generating needs a
-Ship2Ship install or the generator pack on the machine that generates (playing does not).
+logic in Python, so the multiworld is beatable by the same rules the game plays by. The apworld carries that generator
+for Windows, Linux and macOS and runs it by itself, so generating needs nothing but the apworld (playing needs Ship2Ship).
 
 ## What is the goal?
 

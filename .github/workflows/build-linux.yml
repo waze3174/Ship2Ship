@@ -66,6 +66,11 @@ jobs:
       - name: Ship2Ship apworld unit tests
         run: python3 -I scripts/ap/test_apworld.py
 
+      # The generator bundled in the apworld: packing, choosing the system's set, extracting it into the cache, the host.yaml
+      # override, and the staging helpers. Stand-in files, no comborando.
+      - name: Ship2Ship apworld generator bundle unit tests
+        run: python3 -I scripts/ap/test_bundle.py
+
       # Python3: Generate2ShipOtr (OTRExporter/extract_assets.py) and the asset-collision gate. soh packs
       # with Torch (soh-o2r-packer), whose configure step fetches tinyxml2/zlib/yaml-cpp (needs network).
       - name: Set up Python
@@ -220,17 +225,28 @@ jobs:
           repository: ${{ env.AP_CORE_REPO }}
           ref: ${{ env.AP_CORE_REF }}
           path: archipelago-core
+      # The Linux generator set the apworld bundles: comborando, the game libraries and every library they link except glibc,
+      # in one folder, checked to load from that folder alone. Uploaded for the release's apworld (pack_release_apworld.py).
+      - name: Stage the Linux generator set
+        run: python3 -I scripts/ap/stage_generator.py linux --build-dir build-cmake/combo --out ap-generator-linux
+      - name: Upload the Linux generator set
+        uses: actions/upload-artifact@v4
+        with:
+          name: ap-generator-linux
+          path: ap-generator-linux/*
+          if-no-files-found: error
+
+      # The apworld is packed with that set and host.yaml is left alone: no comborando_path, so every generation below
+      # uses the generator extracted from the apworld, not the build tree.
       - name: Install the Archipelago core's requirements and the apworld
         run: |
           # kivy and its relatives are for the clients; generating never imports them.
           grep -viE '^(kivy|kivymd|pyshortcuts|pymem)' archipelago-core/requirements.txt > ap-requirements.txt
           python3 -m pip install -r ap-requirements.txt
-          python3 -I scripts/ap/pack_apworld.py --out ap-build/ship2ship.apworld
+          python3 -I scripts/ap/pack_apworld.py --out ap-build/ship2ship.apworld --bin linux-x86_64=ap-generator-linux
           mkdir -p archipelago-core/custom_worlds
           cp ap-build/ship2ship.apworld archipelago-core/custom_worlds/
-          echo "ship2ship_options:" > archipelago-core/host.yaml
-          echo "  comborando_path: $PWD/build-cmake/combo/comborando" >> archipelago-core/host.yaml
-          cat archipelago-core/host.yaml
+          test ! -e archipelago-core/host.yaml || ! grep -q comborando_path archipelago-core/host.yaml
       - name: Archipelago smoke check, two solo seeds
         if: ${{ !inputs.ap_suite && !inputs.ap_fill_rate }}
         timeout-minutes: 20
@@ -238,6 +254,13 @@ jobs:
           python3 -I scripts/ap/ap_generate.py --ap-root archipelago-core
           --comborando "$PWD/build-cmake/combo/comborando" --work ap-run --fill-rate --count 2
           --presets default --max-failure-percent 0
+      # The generation log must say the generator came from the apworld. The cache folder is under the Archipelago folder.
+      - name: Check the bundled generator was the one used
+        if: ${{ !inputs.ap_suite && !inputs.ap_fill_rate }}
+        run: |
+          grep -rh "generator: .*(bundled in the apworld)" ap-run | head -3
+          test -n "$(grep -rl 'bundled in the apworld' ap-run)"
+          ls archipelago-core/ship2ship_cache/*/linux-x86_64/comborando
       - name: Generate Ship2Ship slots in Archipelago
         if: inputs.ap_suite
         timeout-minutes: 45
@@ -281,13 +304,16 @@ jobs:
       - name: Generate the Ship2Ship player template
         run: python3 -I scripts/ap/make_yaml_template.py --ap-root archipelago-core --out ap-build/Ship2Ship.yaml
 
-      # The apworld a release attaches (the zip Archipelago loads from custom_worlds) and its player template.
-      - name: Upload the Ship2Ship apworld and template
+      # What this run tested: the apworld with the Linux generator only, under a name that says so. The release's apworld
+      # holds all three systems and is built from the three systems' generator artifacts, with scripts/ap/pack_release_apworld.py.
+      - name: Name the Linux-only apworld
+        run: cp ap-build/ship2ship.apworld ap-build/ship2ship-linux-only.apworld
+      - name: Upload the Linux-only apworld and the template
         uses: actions/upload-artifact@v4
         with:
           name: Ship2Ship-apworld
           path: |
-            ap-build/ship2ship.apworld
+            ap-build/ship2ship-linux-only.apworld
             ap-build/Ship2Ship.yaml
           if-no-files-found: error
 

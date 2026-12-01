@@ -158,3 +158,34 @@ jobs:
           name: Ship2Ship-macos
           path: _packages/*.dmg
           if-no-files-found: error
+
+      # The generator set the apworld bundles for macOS: comborando from this build, beside the .app's own fixed-up dylibs
+      # (their load commands name @executable_path, which is the set's folder once comborando sits there). The staging fails
+      # on any load command that leaves the set. Nobody has run this set on a Mac yet, so these steps warn instead of failing
+      # the run, and the set is uploaded only when the oracle ran from it here.
+      - name: Stage the macOS generator set
+        id: macos_generator
+        continue-on-error: true
+        run: |
+          mount=$(mktemp -d)
+          hdiutil attach _packages/*.dmg -mountpoint "$mount" -nobrowse -readonly
+          app=$(ls -d "$mount"/*.app | head -1)
+          status=0
+          python3 -I scripts/ap/stage_generator.py macos --app-macos "$app/Contents/MacOS"             --comborando build-cmake/combo/comborando --out ap-generator-macos || status=$?
+          hdiutil detach "$mount" || true
+          exit $status
+      - name: Oracle smoke from the staged macOS generator set
+        id: macos_generator_smoke
+        if: steps.macos_generator.outcome == 'success'
+        continue-on-error: true
+        run: python3 -I scripts/ap/oracle_parity.py --comborando "$PWD/ap-generator-macos/comborando" --cwd ap-generator-macos --smoke
+      - name: Upload the macOS generator set
+        if: steps.macos_generator_smoke.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ap-generator-macos
+          path: ap-generator-macos/*
+          if-no-files-found: error
+      - name: Say that the macOS generator set is missing
+        if: steps.macos_generator_smoke.outcome != 'success'
+        run: echo "::warning::No macOS generator set was uploaded; the release's apworld needs --skip macos-arm64 or a fix"

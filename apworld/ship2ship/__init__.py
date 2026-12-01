@@ -6,11 +6,13 @@ import weakref
 from dataclasses import dataclass
 from typing import Any, ClassVar, Dict, List, Mapping, Optional, Set, Tuple
 
+import Utils
 from BaseClasses import CollectionState, Item, ItemClassification, Location, Region, Tutorial
 from Options import OptionError
 from worlds.AutoWorld import LogicMixin, WebWorld, World
 
-from .host_settings import Ship2ShipSettings
+from .bundle import GeneratorLaunch, resolve_generator, world_resources
+from .host_settings import Ship2ShipSettings, unset_comborando_path
 from .option_schema import settings_block
 from .options import OPTION_GROUPS, SCHEMA_OPTION_CLASSES, Ship2ShipOptions
 from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess, PoolEntry,
@@ -24,6 +26,7 @@ from .tables import (CLASS_FILLER, CLASS_PROGRESSION, CLASS_TRAP, CLASS_USEFUL, 
                      strongest_class)
 
 GAME_NAME = "Ship2Ship"
+GENERATOR_CACHE_FOLDER = "ship2ship_cache"
 VICTORY = "Victory"
 REGION_NAMES = {OOT: "Hyrule", MM: "Termina"}
 
@@ -119,8 +122,8 @@ class Ship2ShipWorld(World):
 
     def generate_early(self) -> None:
         settings = self._open_settings()
-        comborando = self._comborando_path()
-        self.oracle = OracleProcess.start(comborando, os.path.dirname(comborando))
+        generator = self._generator()
+        self.oracle = OracleProcess.start(generator.executable, generator.directory, generator.environment)
         weakref.finalize(self, self.oracle.close)
         attempt = self._open_playable_layout(settings)
         self.master_seed, self.opened, self.reach_cache = attempt.master_seed, attempt.opened, attempt.cache
@@ -203,13 +206,12 @@ class Ship2ShipWorld(World):
             starting_game=starting_game_of(opts.starting_game.current_key),
         )
 
-    def _comborando_path(self) -> str:
-        path = str(self.settings.comborando_path)
-        if not os.path.isfile(path):
-            raise FileNotFoundError(
-                "Ship2Ship needs comborando to generate. Set ship2ship_options: comborando_path in host.yaml to the "
-                f"comborando executable of a Ship2Ship install or the generator pack (now: '{path}').")
-        return os.path.abspath(path)
+    def _generator(self) -> GeneratorLaunch:
+        launch = resolve_generator(str(self.settings.comborando_path), world_resources(),
+                                   Utils.user_path(GENERATOR_CACHE_FOLDER), unset_path=unset_comborando_path())
+        logger.info("%s: generator: %s (%s)", self.player_name, launch.executable,
+                    "bundled in the apworld" if launch.bundled else "comborando_path in host.yaml")
+        return launch
 
     def _require_known_names(self, opened: OpenedWorld) -> None:
         for game, native in opened.locations:
