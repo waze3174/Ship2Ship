@@ -3109,8 +3109,15 @@ checks, so no check anywhere holds an item of a finished game and both trackers 
 - The items the collect gives are save-direct gives, which poke no Shared Items reconcile on OoT's side, so the launcher
   arms one (`g_sharedReconcilePending`).
 
-**Archipelago.** A release has to tell the AP server too: whoever wires AP in must send the released locations (the
-same set the game just marked collected) to the server from `Combo_ReleaseGameChecks`. Nothing here talks to a server.
+**Archipelago (decision 2026-12-01: off in Archipelago files).** The client reports every obtained check
+(`ObtainedLocations`), and a release marks them all obtained, so in an Archipelago file a release would send every
+location of the game to the server, the ones that hold other players' items included, at the first boss and ahead of
+whatever release rule the room's host chose (`release_mode`; manual `!release` is refused before the goal in the
+default mode). Worse, the collecting half takes the other game's checks by the foreign-item sentinel, which in an
+Archipelago seed is also what another player's item is: killing Majora would send every Ocarina of Time check that holds
+another player's item. So `Combo_OnFinalBossDefeated` queues no release when the loaded file is an Archipelago file,
+`Combo_ReleaseGameChecks` refuses there too, and the player gets one notification and a log line ("Release on boss kill
+is off in Archipelago files"). The server releases a finished slot's remaining items by its own rule.
 
 **Idempotence.** The container holds `combo.released = {"oot": bool, "mm": bool}`, set after a release and read back
 with the completion on every file load (`LoadComboCompletion`). A new key in the existing `combo` section: no save
