@@ -81,7 +81,7 @@ def key_of(game, cvar):
 def ap_safe_name(text, taken):
     """A name usable in a YAML and as an Archipelago option name: lower case letters, digits and underscores, never
     "random" or a bare number, never one this option already uses."""
-    name = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or "value"
+    name = re.sub(r"[^a-z0-9]+", "_", re.sub(r"['’]", "", text.lower())).strip("_") or "value"
     if name == "random":
         name = "random_value"
     if name.isdigit():

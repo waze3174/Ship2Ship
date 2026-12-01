@@ -417,9 +417,11 @@ class UpdateOptionsSchemaTest(unittest.TestCase):
                              values)
 
     def test_a_choice_names_every_value_for_a_yaml_and_never_twice(self):
-        shape = update_options_schema.classify({"values": ["Deku Only", "Off!", "Off?", "Random", "50%"], "default": 1})
-        self.assertEqual([c["name"] for c in shape["choices"]], ["deku_only", "off", "off_2", "random_value", "value_50"])
-        self.assertEqual([c["value"] for c in shape["choices"]], [0, 1, 2, 3, 4])
+        values = ["Deku Only", "Off!", "Off?", "Random", "50%", "Don't Skip"]
+        shape = update_options_schema.classify({"values": values, "default": 1})
+        self.assertEqual([c["name"] for c in shape["choices"]],
+                         ["deku_only", "off", "off_2", "random_value", "value_50", "dont_skip"])
+        self.assertEqual([c["value"] for c in shape["choices"]], [0, 1, 2, 3, 4, 5])
 
     def test_majoras_mask_options_keep_their_stored_numbers(self):
         shape = update_options_schema.classify_mm({"kind": "range", "min": 1, "max": 20, "default": 3})

@@ -3109,7 +3109,7 @@
     "choices": [
      {
       "label": "Don't Skip",
-      "name": "don_t_skip",
+      "name": "dont_skip",
       "value": 0
      },
      {
@@ -3461,7 +3461,7 @@
      },
      {
       "label": "Goron's Bracelet",
-      "name": "goron_s_bracelet",
+      "name": "gorons_bracelet",
       "value": 1
      },
      {
@@ -3518,12 +3518,12 @@
      },
      {
       "label": "Adult's Wallet",
-      "name": "adult_s_wallet",
+      "name": "adults_wallet",
       "value": 1
      },
      {
       "label": "Giant's Wallet",
-      "name": "giant_s_wallet",
+      "name": "giants_wallet",
       "value": 2
      }
     ],
@@ -3611,7 +3611,7 @@
      },
      {
       "label": "Ruto's Letter",
-      "name": "ruto_s_letter",
+      "name": "rutos_letter",
       "value": 3
      }
     ],
@@ -3755,12 +3755,12 @@
      },
      {
       "label": "Giant's Knife",
-      "name": "giant_s_knife",
+      "name": "giants_knife",
       "value": 1
      },
      {
       "label": "Biggoron's Sword",
-      "name": "biggoron_s_sword",
+      "name": "biggorons_sword",
       "value": 2
      }
     ],
@@ -3821,7 +3821,7 @@
     "choices": [
      {
       "label": "Don't Skip",
-      "name": "don_t_skip",
+      "name": "dont_skip",
       "value": 0
      },
      {
