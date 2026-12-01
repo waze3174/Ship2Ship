@@ -550,10 +550,10 @@ def test_hints(args, room, check, one, two, to_one):
     check("a !hint reaches the client's hint list", bool(listed) and any(item_name in h["text"] for h in listed),
           str(listed))
     mine = [h for h in listed or [] if item_name in h["text"]]
-    check("each entry names the item, our slot as its owner and Two's world",
-          bool(mine) and all(h["receiverIsSelf"] and not h["finderIsSelf"] and h["finder"] == "Two"
-                             and h["text"].startswith("Your " + item_name) and "in Two's world" in h["text"]
-                             for h in mine), str(mine))
+    check("each entry names the item and our slot as its owner, and the world it is in unless that is ours",
+          bool(mine) and all(h["receiverIsSelf"] and h["text"].startswith("Your " + item_name)
+                             and (h["finderIsSelf"] != ("in Two's world" in h["text"])) for h in mine), str(mine))
+    check("some of them are in Two's world", any(h["finder"] == "Two" and not h["finderIsSelf"] for h in mine), str(mine))
     check("and none is found yet", all(h["found"] is False for h in mine), str(mine))
     check("a new hint raises a notification that says where the item is",
           wait_until(lambda: any(t.startswith("Hint: Your " + item_name) and "in Two's world" in t
