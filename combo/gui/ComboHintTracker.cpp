@@ -404,8 +404,7 @@ std::vector<const ApEntry*> ApEntriesShown(const std::string& query, bool hideFo
         if (hideFound && entry.found) {
             continue;
         }
-        if (!query.empty() && ToLower(entry.subject + "
-" + entry.place).find(query) == std::string::npos) {
+        if (!query.empty() && ToLower(entry.subject + "\n" + entry.place).find(query) == std::string::npos) {
             continue;
     }
     shown.push_back(&entry);

@@ -1855,8 +1855,7 @@ void ComboMenu::DrawComboPanel() {
         ImGui::TextDisabled("Beating Ganon gives you every Ocarina of Time check you have not collected; beating\n"
                             "Majora does the same for Majora's Mask. All at once, no cutscenes: the tracker marks\n"
                             "them collected and one notification counts them. Items for the other game are sent\n"
-                            "over, traps are skipped. Works on any seed; once per game and file. Off in Archipelago
-                            "
+                            "over, traps are skipped. Works on any seed; once per game and file. Off in Archipelago\n"
                             "files: the server releases by its own rule.");
     }
     ImGui::Separator();
