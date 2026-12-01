@@ -345,6 +345,12 @@ class OpenSettingsTest(unittest.TestCase):
                                                       "enabledTricks": ["a", "b"]})
         json.dumps(request)
 
+    def test_the_starting_game_goes_into_the_request_and_defaults_to_ocarina_of_time(self):
+        self.assertEqual(default_settings().to_request(5, "seed")["startingGame"], "OOT")
+        self.assertEqual(default_settings(starting_game=oracle.START_MM).to_request(5, "seed")["startingGame"], "MM")
+        with self.assertRaisesRegex(ValueError, "starting game"):
+            default_settings(starting_game="random").to_request(5, "seed")
+
     def test_every_key_it_sends_is_one_the_open_handler_reads(self):
         source = HEADLESS.read_text(encoding="utf-8")
         handler = source[source.index("auto openWorld"):source.index("auto finalizeWorld")]
@@ -359,6 +365,30 @@ class OpenSettingsTest(unittest.TestCase):
             default_settings(mm_settings={"gRando.X": 1.5}).to_request(1, "s")
         with self.assertRaisesRegex(ValueError, "not a setting name"):
             default_settings(oot_settings={3: 1}).to_request(1, "s")
+
+
+class StartingGameTest(unittest.TestCase):
+    def test_each_choice_maps_to_its_game(self):
+        self.assertEqual(oracle.starting_game_of("ocarina_of_time"), "OOT")
+        self.assertEqual(oracle.starting_game_of("majoras_mask"), "MM")
+
+    def test_the_option_names_match_the_resolver_and_leave_random_to_archipelago(self):
+        source = (WORLD / "options.py").read_text(encoding="utf-8")
+        for key in ("option_ocarina_of_time = 0", "option_majoras_mask = 1"):
+            self.assertIn(key, source)
+        # Archipelago's Choice adds "random" itself and refuses a class that defines it.
+        self.assertNotIn("option_random", source)
+        self.assertEqual(oracle.CHOICE_MM, "majoras_mask")
+
+    def test_an_oracle_that_opens_the_world_in_the_other_game_is_noticed(self):
+        process = started_fake()
+        try:
+            for game, other in (("OOT", "MM"), ("MM", "OOT")):
+                opened = oracle.parse_opened(process.call(default_settings(starting_game=game).to_request(5, "seed")))
+                self.assertEqual(oracle.starting_game_mismatch(opened, game), "")
+                self.assertIn(f"start in {other}", oracle.starting_game_mismatch(opened, other))
+        finally:
+            process.close()
 
 
 class SeedOutputTest(unittest.TestCase):

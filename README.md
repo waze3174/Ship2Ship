@@ -125,7 +125,9 @@ randomizer. Items other players find for you arrive in either game, and the chec
    the password is not.
 
 The same section has the console: the room's chat and messages in Archipelago's colours, `!` commands such as `!hint`,
-and a pop-out window.
+and a pop-out window. Hints that involve your slot (yours, from `!hint`, or another player's about your items or
+locations) also show as a notification in the game and are listed under "Archipelago" in the Hint Tracker, open ones
+first; the list is read from the server on every connect, so earlier hints are there after a reconnect.
 
 `wss://` (archipelago.gg) is checked properly: the server's certificate has to chain to a trusted root and be valid for the
 address you typed, or the client says "certificate could not be verified" and why, in the console and on the status line,

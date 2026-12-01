@@ -25,9 +25,18 @@ WIN_MAJORA = "majora"
 WIN_PIECES = "pieces"
 
 GAMES_KEY = "ootmm"
-STARTING_GAME = "OOT"
+START_OOT = "OOT"
+START_MM = "MM"
+STARTING_GAMES = (START_OOT, START_MM)
+CHOICE_MM = "majoras_mask"
 GOAL_BOSSES = "bosses"
 GOAL_TRIFORCE_HUNT = "triforceHunt"
+
+
+def starting_game_of(choice: str) -> str:
+    """The game the file starts in, from the starting_game option's key. "random" never reaches here: Archipelago
+    rolls it into one of the two options before the world sees it."""
+    return START_MM if choice == CHOICE_MM else START_OOT
 
 
 class OracleError(RuntimeError):
@@ -152,14 +161,17 @@ class OpenSettings:
     oot_settings: Mapping[str, Any] = field(default_factory=dict)
     mm_settings: Mapping[str, Any] = field(default_factory=dict)
     oot_tricks: FrozenSet[str] = frozenset()
+    starting_game: str = START_OOT
 
     def to_request(self, master_seed: int, seed_label: str) -> Dict[str, Any]:
+        if self.starting_game not in STARTING_GAMES:
+            raise ValueError(f"the starting game must be one of {', '.join(STARTING_GAMES)}, not '{self.starting_game}'")
         return {
             "cmd": "open",
             "masterSeed": master_seed,
             "seed": seed_label,
             "games": GAMES_KEY,
-            "startingGame": STARTING_GAME,
+            "startingGame": self.starting_game,
             "goal": {"type": GOAL_TRIFORCE_HUNT if self.triforce_hunt else GOAL_BOSSES,
                      "requiredPieces": self.pieces_required, "totalPieces": self.pieces_total},
             "sharedItems": sorted(self.shared_items),
@@ -210,6 +222,16 @@ def parse_opened(response: Mapping[str, Any]) -> OpenedWorld:
         required_pieces=response["win"]["requiredPieces"],
         effective=response["effective"],
     )
+
+
+def starting_game_mismatch(opened: OpenedWorld, wanted: str) -> str:
+    """Why the oracle's world does not start in `wanted`, or "" when it does. A different start means comborando is
+    from another Ship2Ship version than this apworld."""
+    started = opened.effective.get("startingGame")
+    if started == wanted:
+        return ""
+    return (f"asked comborando to start in {wanted}, but it opened the world starting in {started}: "
+            "the apworld and comborando are from different Ship2Ship versions")
 
 
 @dataclass(frozen=True)

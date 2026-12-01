@@ -31,7 +31,7 @@ def handle(request, protocol):
     if command == "open":
         return {"masterSeed": request["masterSeed"], "locations": LOCATIONS, "neverReachable": [], "items": POOL,
                 "fixed": [], "forced": [], "startingOwned": {"oot": [], "mm": []},
-                "effective": {"startingGame": "OOT", "echo": request},
+                "effective": {"startingGame": request.get("startingGame", "OOT"), "echo": request},
                 "win": {"condition": "ganon+majora", "requiredPieces": 0}}
     if command == "reach":
         bits = reached_bits(request["items"])

@@ -26,7 +26,8 @@ Start from `Ship2Ship.yaml`, which every Ship2Ship release has (or create one fr
 names Ship2Ship's seed files use, and the allowed Ocarina of Time tricks in `oot_tricks`. To fill them in, make a seed in
 Ship2Ship with the settings you want (Combo > Randomizer), open the seed file it wrote in the game's `Randomizer`
 folder and copy the entries you changed from `oot` > `settings`, `mm` > `settings` and `oot` > `enabledTricks`. Leave out
-entries whose value is a list. OoT No Logic is not supported, and neither is starting in Majora's Mask.
+entries whose value is a list. OoT No Logic is not supported. The `starting_game` option picks the game the file starts in: Ocarina of Time, Majora's Mask
+or random (Archipelago draws it from the multiworld's seed).
 
 ## Generating
 
@@ -56,7 +57,13 @@ slot are saved with the file, so it reconnects when it loads; the password is ne
 - Items other players find for you, and your start inventory, are given in the order the server lists them, in whichever
   game they belong to. Closing the game, losing the connection or restarting the server never gives an item twice or
   loses one: the file counts how many of the server's items it has been given.
+- Hints that involve your slot (from `!hint` in the console, or another player's about your items or locations) show
+  a notification in the game, such as "Hint: Your Hookshot is at Kakariko Well Chest in Zelda's world", and are listed
+  under "Archipelago" in the Hint Tracker (Settings > Hint Tracker), open ones first. The server keeps the list, so the
+  hints from earlier sessions are there after you reconnect, without a notification.
 - A file only syncs with the room it was generated for, as its own slot.
+- "Release a game's checks when its boss falls" does nothing in an Archipelago file (it would send other players' items
+  at the first boss); the server releases a finished slot by the room's own rule.
 - The goal (both final bosses, or the Triforce Piece count) is reported to the server once it is reached.
 - Anchor co-op is off in an Archipelago file.
 - `ws://` and `wss://` both work. A server on `localhost` or `127.0.0.1` is trusted as it is: a room of your own

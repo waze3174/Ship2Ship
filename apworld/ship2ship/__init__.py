@@ -12,8 +12,9 @@ from worlds.AutoWorld import LogicMixin, WebWorld, World
 
 from .host_settings import Ship2ShipSettings
 from .options import OPTION_GROUPS, Ship2ShipOptions
-from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess, PoolEntry,
-                     ReachAnswer, is_won, parse_opened)
+from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess,
+                     PoolEntry, ReachAnswer, is_won, parse_opened, starting_game_of,
+                     starting_game_mismatch)
 from .layout import MAX_OPEN_ATTEMPTS, LayoutReport, assess_layout, pool_counts
 from .reach import ReachCache, count_pieces
 from .relevance import logic_relevant_names
@@ -169,6 +170,9 @@ class Ship2ShipWorld(World):
         except ValueError as error:
             raise OptionError(f"{self.player_name}: {error}")
         opened = parse_opened(self.oracle.call(request))
+        mismatch = starting_game_mismatch(opened, settings.starting_game)
+        if mismatch:
+            raise OptionError(f"{self.player_name}: {mismatch}")
         cache = ReachCache(self.oracle.call, self.item_name_to_id)
         self._require_known_names(opened)
         return OpenAttempt(master_seed, opened, cache, assess_layout(opened, pool_counts(opened), cache.answer))
@@ -195,6 +199,7 @@ class Ship2ShipWorld(World):
             oot_settings=dict(opts.oot_settings.value),
             mm_settings=dict(opts.mm_settings.value),
             oot_tricks=frozenset(opts.oot_tricks.value),
+            starting_game=starting_game_of(opts.starting_game.current_key),
         )
 
     def _comborando_path(self) -> str:

@@ -109,6 +109,7 @@ class Harness:
             self.cmd += ["--password", password]
         self.lines = queue.Queue()
         self.console_dumps = queue.Queue()
+        self.hint_dumps = queue.Queue()
         self.log_lines = []
         self.process = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, text=True, bufsize=1)
@@ -119,6 +120,8 @@ class Harness:
             line = line.rstrip("\n")
             if line.startswith("STATE "):
                 self.lines.put(json.loads(line[6:]))
+            elif line.startswith("HINTS "):
+                self.hint_dumps.put(json.loads(line[6:]))
             elif line.startswith("CONSOLE "):
                 self.console_dumps.put(json.loads(line[8:])["lines"])
             else:
@@ -150,6 +153,19 @@ class Harness:
             return self.console_dumps.get(timeout=10)
         except queue.Empty:
             raise RuntimeError(f"{self.slot}: no console; log tail: {self.log_lines[-5:]}")
+
+    def hints(self):
+        """The slot's hints as the client keeps them for the hint tracker: a list of dicts, open ones first."""
+        while not self.hint_dumps.empty():
+            self.hint_dumps.get_nowait()
+        self.send("hints")
+        try:
+            return self.hint_dumps.get(timeout=10)["hints"]
+        except queue.Empty:
+            raise RuntimeError(f"{self.slot}: no hints; log tail: {self.log_lines[-5:]}")
+
+    def toasts(self):
+        return self.dump()["game"]["toasts"]
 
     def console_texts(self):
         return [line["text"] for line in self.console()]
@@ -440,6 +456,8 @@ def test_console(args, ids, check, work):
             check("the hint's location is green", any(c == COLOR_LOCATION for c in by_text.values()), str(by_text))
         check("the typed command is echoed", any(t == "> !hint " + item for t in one.console_texts()))
 
+        test_hints(args, room, check, one, two, to_one)
+
         # a server command's answer
         one.say("!remaining")
         answer = wait_until(lambda: one.console_has("emaining"))
@@ -519,6 +537,66 @@ def test_console(args, ids, check, work):
         for h in started:
             h.quit()
         server.stop()
+
+
+def test_hints(args, room, check, one, two, to_one):
+    """The server's hints reach the client's list (the hint tracker's data) and raise a notification each.
+
+    One has already typed `!hint` for an item Two's world holds for it, so the list holds that hint (or those, when the
+    item has several copies)."""
+    tag = r" \((OoT|MM)\)$"
+    item_name, item_location = re.sub(tag, "", to_one[0][1]), re.sub(tag, "", to_one[0][0])
+    listed = wait_until(lambda: one.hints())
+    check("a !hint reaches the client's hint list", bool(listed) and any(item_name in h["text"] for h in listed),
+          str(listed))
+    mine = [h for h in listed or [] if item_name in h["text"]]
+    check("each entry names the item and our slot as its owner, and the world it is in unless that is ours",
+          bool(mine) and all(h["receiverIsSelf"] and h["text"].startswith("Your " + item_name)
+                             and (h["finderIsSelf"] != ("in Two's world" in h["text"])) for h in mine), str(mine))
+    check("some of them are in Two's world", any(h["finder"] == "Two" and not h["finderIsSelf"] for h in mine), str(mine))
+    check("and none is found yet", all(h["found"] is False for h in mine), str(mine))
+    check("a new hint raises a notification that says where the item is",
+          wait_until(lambda: any(t.startswith("Hint: Your " + item_name) and "in Two's world" in t
+                                 for t in one.toasts())), str(one.toasts()))
+
+    # a hint another player makes for an item of ours (we are the receiver) and one for an item of theirs (we find it)
+    other_location = re.sub(tag, "", to_one[1][0])
+    two.say("!hint_location " + to_one[1][0])
+    check("a hint another player made for our item arrives too",
+          wait_until(lambda: any(other_location in h["text"] for h in one.hints())), str(one.hints()))
+    to_two = room.other_checks("One", "Two")
+    one.say("!hint_location " + to_two[0][0])
+    ours = wait_until(lambda: next((h for h in one.hints() if h["finderIsSelf"] and not h["receiverIsSelf"]), None))
+    check("a hint for an item we hold for another player shows as ours to find", bool(ours), str(one.hints()))
+    ours = ours or {}
+    check("it reads \"<Player>'s <item> is at <our location>\"",
+          ours.get("text", "").startswith("Two's ") and "'s world" not in ours.get("text", ""),
+          str(ours))
+    check("its notification names the other player",
+          wait_until(lambda: any(t.startswith("Hint: Two's ") for t in one.toasts())), str(one.toasts()))
+
+    # a hint already known is not new, and a found item turns its hint to found
+    count = len(one.toasts())
+    one.say("!hint " + to_one[0][1])
+    time.sleep(1.5)
+    check("asking again for known hints raises nothing", len(one.toasts()) == count, str(one.toasts()[count:]))
+    two.send("open " + to_one[1][0])
+    check("when the item is found its hint shows found",
+          wait_until(lambda: any(other_location in h["text"] and h["found"] for h in one.hints())), str(one.hints()))
+    check("found hints sort after the open ones", [h["found"] for h in one.hints()] ==
+          sorted(h["found"] for h in one.hints()), str(one.hints()))
+
+    # the list survives a reconnect, and the hints already known are not announced again
+    before = len(one.hints())
+    count = len(one.toasts())
+    one.send("disconnect")
+    wait_until(lambda: one.phase() == PHASE_OFF)
+    one.send("connect")
+    check("One reconnects", wait_until(lambda: one.phase() == PHASE_CONNECTED))
+    check("the hints from before are listed again after the reconnect",
+          wait_until(lambda: len(one.hints()) == before), f"{before} vs {len(one.hints())}")
+    time.sleep(1.5)
+    check("and are not announced again", len(one.toasts()) == count, str(one.toasts()[count:]))
 
 
 def test_start_inventory(args, ids, check, work):

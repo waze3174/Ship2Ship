@@ -1420,6 +1420,8 @@ static FnReleaseForeignChecks MM_ReleaseForeignChecks = nullptr;
 static int (*SOH_ComboReleaseOnBossKillEnabled)(void) = nullptr;
 static bool g_comboReleased[2] = { false, false };
 static std::atomic<bool> g_releasePending[2] = {};
+// The notice that the release is off in an Archipelago file was shown for this game of the loaded slot.
+static bool g_apReleaseNoticeShown[2] = { false, false };
 // A released game whose collecting half (Combo_CollectReleasedGame) is still to run for the loaded slot: set by the
 // release, and at slot load for a game released before (by a build without the collecting half, or with the other
 // game's save absent). Repeating it is cheap: the collector finds nothing left.
@@ -3149,14 +3151,32 @@ static void Combo_ApConsoleClear() {
         client->Console().Clear();
 }
 
+static uint64_t Combo_ApHintsRevision() {
+    ComboArchipelago::Client* client = g_apClient.load();
+    return client != nullptr ? client->Hints().Revision() : 0;
+}
+
+static void Combo_ApHintsVisit(ComboApHintVisitFn visit, void* user) {
+    ComboArchipelago::Client* client = g_apClient.load();
+    if (client == nullptr || visit == nullptr)
+        return;
+    for (const ComboApHints::Hint& hint : client->Hints().Snapshot()) {
+        const ComboApHints::Sentence sentence = ComboApHints::MakeSentence(hint);
+        const ComboApHintRow row = { hint.found ? 1 : 0,          hint.status,
+                                     hint.receiverIsSelf ? 1 : 0, hint.finderIsSelf ? 1 : 0,
+                                     sentence.subject.c_str(),    sentence.place.c_str() };
+        visit(user, &row);
+    }
+}
+
 static_assert(static_cast<int>(ComboArchipelago::Phase::kOff) == COMBO_AP_PHASE_OFF &&
               static_cast<int>(ComboArchipelago::Phase::kConnecting) == COMBO_AP_PHASE_CONNECTING &&
               static_cast<int>(ComboArchipelago::Phase::kConnected) == COMBO_AP_PHASE_CONNECTED &&
               static_cast<int>(ComboArchipelago::Phase::kRefused) == COMBO_AP_PHASE_REFUSED &&
               static_cast<int>(ComboArchipelago::Phase::kWrongRoom) == COMBO_AP_PHASE_WRONG_ROOM);
-static ComboApMenuApi g_apMenuApi = { Combo_ApMenuGetState,    Combo_ApMenuConnect,  Combo_ApMenuDisconnect,
-                                      Combo_ApConsoleRevision, Combo_ApConsoleVisit, Combo_ApConsoleSubmit,
-                                      Combo_ApConsoleClear };
+static ComboApMenuApi g_apMenuApi = { Combo_ApMenuGetState,    Combo_ApMenuConnect,   Combo_ApMenuDisconnect,
+                                      Combo_ApConsoleRevision, Combo_ApConsoleVisit,  Combo_ApConsoleSubmit,
+                                      Combo_ApConsoleClear,    Combo_ApHintsRevision, Combo_ApHintsVisit };
 typedef void (*FnComboUISetArchipelagoApi)(const ComboApMenuApi*);
 static FnComboUISetArchipelagoApi ComboUI_SetArchipelagoApi = nullptr;
 
@@ -3197,6 +3217,7 @@ static void LoadComboCompletion(int slot) {
     g_comboCompletion[0] = g_comboCompletion[1] = false;
     g_comboReleased[0] = g_comboReleased[1] = false;
     g_releasePending[0] = g_releasePending[1] = false;
+    g_apReleaseNoticeShown[0] = g_apReleaseNoticeShown[1] = false;
     g_collectPending[0] = g_collectPending[1] = false;
     g_comboCompletionSlot = slot;
     g_comboTriforceDone = false;
@@ -3435,13 +3456,29 @@ static void SaveComboReleased(int slot) {
     FlushContainer(slot);
 }
 
-// Releases a game's uncollected checks to the player, once per slot (combo/ComboRelease.h). The one entry point, for a
-// boss kill today and for Archipelago later; AP also has to send the released locations to its server. `game` is being
+// An Archipelago file never releases on a boss kill. Opening a check is what reports it to the server, so a release
+// would send every location of the game, other players' items included, ahead of the goal and whatever release rule the
+// room's host chose; and the collecting half would collect the other game's checks that hold other players' items too.
+// The server releases a finished slot's remaining items by its own rule. Says so once per game and file.
+static void Combo_NoteReleaseOffInApFile(int game) {
+    if (g_apReleaseNoticeShown[game])
+        return;
+    g_apReleaseNoticeShown[game] = true;
+    ComboLog::Info() << "[ComboShip] A final boss fell in an Archipelago file (game=" << game
+                     << "): not releasing its checks. Release on boss kill is off here, because it would send other "
+                        "players' items ahead of the goal; the server releases by the room's own rule.";
+    ComboAnchor::Toast("Release on boss kill", "is off in Archipelago files", "", nullptr);
+}
+
+// Releases a game's uncollected checks to the player, once per slot (combo/ComboRelease.h). The one entry point for a
+// boss kill; it refuses in an Archipelago file (Combo_NoteReleaseOffInApFile). `game` is being
 // played (GameId convention, 0 = OOT, 1 = MM): its giver runs on this thread, and the items for the other game go
 // through the cross-game delivery. The collecting half follows on the next tick (Combo_DrainReleaseCollect). Returns
 // how many checks were released, or ComboRelease::kCannotRelease.
 static int Combo_ReleaseGameChecks(int game, const char* reason) try {
     const FnReleaseChecks release = Combo_ReleaseGiver(game);
+    if (Combo_ApFileLoaded())
+        return ComboRelease::kCannotRelease; // the server owns the release rules (Combo_NoteReleaseOffInApFile)
     if (release == nullptr || !ComboIsValidSlot(g_comboCompletionSlot) || g_comboReleased[game] ||
         g_activeMode.IsVanilla())
         return ComboRelease::kCannotRelease;
@@ -3548,8 +3585,12 @@ static int Combo_OnFinalBossDefeated(int game, int fileNum) {
     }
     // Like the completion above, this is reported again on each frame of the fade; a release already made ends it.
     if (!g_activeMode.IsVanilla() && !g_comboReleased[game] && SOH_ComboReleaseOnBossKillEnabled &&
-        SOH_ComboReleaseOnBossKillEnabled() != 0)
-        g_releasePending[game] = true;
+        SOH_ComboReleaseOnBossKillEnabled() != 0) {
+        if (Combo_ApFileLoaded())
+            Combo_NoteReleaseOffInApFile(game);
+        else
+            g_releasePending[game] = true;
+    }
     return (g_activeMode.IsBackToBack() || ComboBossesComplete(g_comboCompletion)) ? 1 : 0;
 }
 
