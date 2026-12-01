@@ -12,7 +12,7 @@ from Options import OptionError
 from worlds.AutoWorld import LogicMixin, WebWorld, World
 
 from .bundle import GeneratorLaunch, resolve_generator, world_resources
-from .host_settings import Ship2ShipSettings
+from .host_settings import Ship2ShipSettings, unset_comborando_path
 from .options import OPTION_GROUPS, Ship2ShipOptions
 from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess, PoolEntry,
                      ReachAnswer, is_won, parse_opened)
@@ -202,7 +202,7 @@ class Ship2ShipWorld(World):
 
     def _generator(self) -> GeneratorLaunch:
         launch = resolve_generator(str(self.settings.comborando_path), world_resources(),
-                                   Utils.user_path(GENERATOR_CACHE_FOLDER))
+                                   Utils.user_path(GENERATOR_CACHE_FOLDER), unset_path=unset_comborando_path())
         logger.info("%s: generator: %s (%s)", self.player_name, launch.executable,
                     "bundled in the apworld" if launch.bundled else "comborando_path in host.yaml")
         return launch

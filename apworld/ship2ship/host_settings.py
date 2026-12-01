@@ -21,3 +21,8 @@ class Ship2ShipSettings(settings.Group):
             super().validate(path)
 
     comborando_path: ComboRandoPath = ComboRandoPath("")
+
+
+def unset_comborando_path() -> str:
+    """What comborando_path resolves to while host.yaml leaves it empty."""
+    return Ship2ShipSettings.ComboRandoPath("").resolve()

@@ -176,15 +176,19 @@ def no_generator_message(system: str, available) -> str:
             "Ship2Ship install (a Windows, Linux or macOS build) to generate here.")
 
 
-def is_configured(path: str) -> bool:
-    """A comborando_path counts as set unless it is empty or Archipelago's own folder (what an unset path resolves to)."""
-    return bool(path) and not os.path.isdir(path)
+def is_configured(path: str, unset_path: str) -> bool:
+    """Whether host.yaml names a comborando. Archipelago resolves an empty path to a place of its own (a folder, or
+    `<folder>/.exe` on Windows), which the caller passes as `unset_path`; that and the empty string mean unset."""
+    if not path:
+        return False
+    return not unset_path or os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(unset_path))
 
 
 def resolve_generator(configured_path: str, world_root, cache_root: str, system: str = "",
-                      inherited_environment: Optional[Mapping[str, str]] = None) -> GeneratorLaunch:
+                      inherited_environment: Optional[Mapping[str, str]] = None,
+                      unset_path: str = "") -> GeneratorLaunch:
     """The comborando to run. A path set in host.yaml wins; without one, the set bundled for this system."""
-    if is_configured(configured_path):
+    if is_configured(configured_path, unset_path):
         if not os.path.isfile(configured_path):
             raise GeneratorUnavailable(f"ship2ship_options: comborando_path in host.yaml points at '{configured_path}', "
                                        "which is not a file. Fix the path, or remove it to use the generator "

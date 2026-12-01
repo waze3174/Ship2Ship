@@ -123,8 +123,8 @@ class ResolveTest(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def resolve(self, configured="", system=bundle.WINDOWS_X64, environment=None):
-        return bundle.resolve_generator(configured, self.root, self.cache, system, environment or {})
+    def resolve(self, configured="", system=bundle.WINDOWS_X64, environment=None, unset=""):
+        return bundle.resolve_generator(configured, self.root, self.cache, system, environment or {}, unset)
 
     def test_an_unset_path_uses_the_bundled_set_for_this_system(self):
         launch = self.resolve()
@@ -136,8 +136,14 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(os.path.basename(launch.directory), bundle.WINDOWS_X64)
         self.assertEqual(os.path.dirname(os.path.dirname(launch.directory)), self.cache)
 
-    def test_archipelagos_own_folder_counts_as_unset(self):
-        self.assertTrue(self.resolve(configured=str(self.directory)).bundled)
+    def test_what_archipelago_resolves_an_empty_path_to_counts_as_unset(self):
+        for unset in (str(self.directory), str(self.directory / ".exe")):
+            self.assertTrue(self.resolve(configured=unset, unset=unset).bundled, unset)
+        self.assertTrue(self.resolve(configured=str(self.directory / ".." / self.directory.name), unset=str(self.directory)).bundled)
+
+    def test_a_folder_that_is_not_the_unset_value_is_a_mistake_not_unset(self):
+        with self.assertRaisesRegex(bundle.GeneratorUnavailable, "not a file"):
+            self.resolve(configured=str(self.directory), unset=str(self.directory / ".exe"))
 
     def test_a_path_in_host_yaml_wins_over_the_bundle(self):
         own = write_files(self.directory / "own", {"comborando.exe": b"mine"})
