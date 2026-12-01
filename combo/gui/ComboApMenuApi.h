@@ -52,6 +52,18 @@ typedef struct ComboApConsoleLine {
 
 typedef void (*ComboApConsoleVisitFn)(void* user, const ComboApConsoleLine* line);
 
+// One of the slot's hints for the hint tracker (combo/net/ComboApHints.h). The strings are valid only during the visit.
+typedef struct ComboApHintRow {
+    int32_t found;          // the item was found
+    uint32_t status;        // the hint's status: 0 unspecified, 10 no priority, 20 avoid, 30 priority, 40 found
+    int32_t receiverIsSelf; // the item is ours
+    int32_t finderIsSelf;   // the item is at one of our locations
+    const char* subject;    // "Your Hookshot", "Zelda's Bow"
+    const char* place;      // "Kakariko Well Chest in Zelda's world"
+} ComboApHintRow;
+
+typedef void (*ComboApHintVisitFn)(void* user, const ComboApHintRow* row);
+
 typedef struct ComboApMenuApi {
     void (*getState)(ComboApMenuState* out);
     // Saves the server and slot in the loaded file and connects. The password is used for this connection only.
@@ -68,6 +80,11 @@ typedef struct ComboApMenuApi {
     // A line the player typed: "!..." and chat go to the server, "/..." is a client command.
     void (*consoleSubmit)(const char* text);
     void (*consoleClear)(void);
+
+    // Changes whenever the slot's hints were replaced or cleared.
+    uint64_t (*hintsRevision)(void);
+    // Calls `visit` for each known hint, open ones first.
+    void (*hintsVisit)(ComboApHintVisitFn visit, void* user);
 } ComboApMenuApi;
 
 #ifdef __cplusplus

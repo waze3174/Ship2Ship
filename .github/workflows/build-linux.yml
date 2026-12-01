@@ -124,6 +124,12 @@ jobs:
           cmake --build build-cmake --target comboApConsoleTest -j 4
           ./build-cmake/combo/comboApConsoleTest
 
+      # The server's hints (parsing the stored list, what a hint says, which ones are new): pure header code.
+      - name: Archipelago hints unit tests (comboApHintsTest)
+        run: |
+          cmake --build build-cmake --target comboApHintsTest -j 4
+          ./build-cmake/combo/comboApHintsTest
+
       # The playthrough walk and the requiredness pare-down against fake logic oracles: pure header code.
       - name: Playthrough unit tests (comboPlaythroughTest)
         run: |

@@ -47,7 +47,8 @@ constexpr auto kTickInterval = 100ms;
 constexpr auto kLocationPollInterval = 500ms;
 constexpr auto kGrantRetryInterval = 3s; // after a grant the game could not make
 constexpr auto kWorkerStep = 20ms;
-constexpr size_t kMaxQueuedInputs = 64; // lines typed into the console and not run yet
+constexpr size_t kMaxQueuedInputs = 64;    // lines typed into the console and not run yet
+constexpr size_t kMaxQueuedHintToasts = 8; // hint notifications waiting for the games to be ready
 constexpr auto kTlsProbeTimeout = 15s;
 // Exit codes of the TLS probe (RunTlsProbe), which the CI scripts read.
 constexpr int kProbeVerified = 0;
@@ -149,8 +150,11 @@ struct UnmappedEvent {
 struct ConsoleEvent {
     std::vector<ComboApConsole::Line> lines; // a PrintJSON message, already rendered
 };
+struct HintsEvent {
+    std::vector<ComboApHints::Hint> hints; // the slot's whole list, names resolved
+};
 using EventBody = std::variant<LogEvent, PhaseEvent, ConnectedEvent, ItemsEvent, CheckedEvent, ClosedEvent,
-                               UnmappedEvent, ConsoleEvent>;
+                               UnmappedEvent, ConsoleEvent, HintsEvent>;
 struct Event {
     uint64_t session;
     EventBody body;
@@ -274,6 +278,7 @@ struct Client::Impl {
     std::atomic<bool> quit{ false };
 
     ComboApConsole::Log console;
+    ComboApHints::HintBook hints;
 
     // Game thread only.
     uint64_t seenSession = 0;
@@ -290,6 +295,7 @@ struct Client::Impl {
     std::vector<std::string> itemNames;
     std::map<int, ReceivedItem> receivedList; // everything the server has sent, by index, for /received
     std::string lastPhaseNote;
+    std::deque<ComboApSync::ToastText> hintToasts; // new hints, shown once the games can take the work
     bool readyAsked = false;
     Clock::time_point lastTick{};
     Clock::time_point lastLocationPoll{};
@@ -313,6 +319,7 @@ struct Client::Impl {
     bool RecordMatchesTarget(const SaveRecord& record);
     void TrackRecord(const SaveRecord& record);
     void GrantItems(Clock::time_point now);
+    void ShowHintToasts();
     void SendChecks(Clock::time_point now);
     void ReportStatus();
     void PublishStatus();
@@ -350,6 +357,13 @@ class Session {
         ap_->set_print_json_handler(std::function<void(const APClient::PrintJSONArgs&)>(
             [this](const APClient::PrintJSONArgs& args) { OnPrintJson(args); }));
         ap_->set_print_handler([this](const std::string& text) { OnPrint(text); });
+        ap_->set_retrieved_handler(std::function<void(const std::map<std::string, nlohmann::json>&)>(
+            [this](const std::map<std::string, nlohmann::json>& values) { OnRetrieved(values); }));
+        ap_->set_set_reply_handler(
+            std::function<void(const std::string&, const nlohmann::json&, const nlohmann::json&)>(
+                [this](const std::string& key, const nlohmann::json& value, const nlohmann::json&) {
+                    OnStorageChanged(key, value);
+                }));
         Announce(Phase::kConnecting, "Connecting to " + address + "...");
     }
 
@@ -433,6 +447,31 @@ class Session {
                                  " locations, " + std::to_string(checked.size()) + " already checked");
         Push(std::move(connected));
         Announce(Phase::kConnected, "Connected as " + target_.slotName);
+        WatchHints();
+    }
+
+    // The slot's hints: read once now, and again whenever the server changes them.
+    void WatchHints() {
+        hintKey_ = ComboApHints::StorageKey(ap_->get_team_number(), ap_->get_player_number());
+        ap_->SetNotify({ hintKey_ });
+        ap_->Get({ hintKey_ });
+    }
+
+    void OnRetrieved(const std::map<std::string, nlohmann::json>& values) {
+        const auto hints = values.find(hintKey_);
+        if (hints != values.end()) {
+            PushHints(hints->second);
+        }
+    }
+
+    void OnStorageChanged(const std::string& key, const nlohmann::json& value) {
+        if (key == hintKey_) {
+            PushHints(value);
+        }
+    }
+
+    void PushHints(const nlohmann::json& value) {
+        Push(HintsEvent{ ComboApHints::ParseHints(value, RoomNames(*ap_)) });
     }
 
     void OnRefused(const std::list<std::string>& errors) {
@@ -553,6 +592,7 @@ class Session {
     std::unique_ptr<APClient> ap_;
     std::unordered_map<std::string, int64_t> locationIds_;
     std::string lastError_;
+    std::string hintKey_;
     bool slotRequested_ = false;
     bool halted_ = false;
 };
@@ -636,6 +676,14 @@ void Client::Impl::Apply(const EventBody& body) {
         reported = Reported::kNone;
         unmapped = 0;
         askSync = false;
+        hints.BeginConnection();
+    } else if (const auto* newHints = std::get_if<HintsEvent>(&body)) {
+        for (const ComboApSync::ToastText& toast : ComboApHints::PlanHintToasts(hints.Replace(newHints->hints))) {
+            hintToasts.push_back(toast);
+        }
+        while (hintToasts.size() > kMaxQueuedHintToasts) {
+            hintToasts.pop_front();
+        }
     } else if (const auto* items = std::get_if<ItemsEvent>(&body)) {
         receives.Accept(items->items);
         for (const ReceivedItem& item : items->items) {
@@ -670,6 +718,8 @@ void Client::Impl::DrainEvents() {
         receives.DropBuffered();
         askSync = false;
         lastPhaseNote.clear();
+        hints.Clear();
+        hintToasts.clear();
     }
     for (const Event& event : taken) {
         if (event.session == current) {
@@ -812,6 +862,13 @@ void Client::Impl::GrantItems(Clock::time_point now) {
                                 (items.front().IsStartInventory() ? " (start inventory)" : ""));
 }
 
+void Client::Impl::ShowHintToasts() {
+    for (const ComboApSync::ToastText& toast : hintToasts) {
+        game.Toast(toast);
+    }
+    hintToasts.clear();
+}
+
 void Client::Impl::SendChecks(Clock::time_point now) {
     if (now - lastLocationPoll < kLocationPollInterval) {
         return;
@@ -877,6 +934,7 @@ void Client::Impl::Tick() {
         note = "waiting for the game";
     } else {
         GrantItems(now);
+        ShowHintToasts();
         if (connected) {
             if (askSync || receives.NeedsSync()) {
                 askSync = false;
@@ -938,6 +996,10 @@ void Client::Tick() {
 
 ComboApConsole::Log& Client::Console() {
     return impl_->console;
+}
+
+ComboApHints::HintBook& Client::Hints() {
+    return impl_->hints;
 }
 
 void Client::SubmitInput(const std::string& text) {

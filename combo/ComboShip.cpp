@@ -3151,12 +3151,30 @@ static void Combo_ApConsoleClear() {
 
 static_assert(static_cast<int>(ComboArchipelago::Phase::kOff) == COMBO_AP_PHASE_OFF &&
               static_cast<int>(ComboArchipelago::Phase::kConnecting) == COMBO_AP_PHASE_CONNECTING &&
+static uint64_t Combo_ApHintsRevision() {
+    ComboArchipelago::Client* client = g_apClient.load();
+    return client != nullptr ? client->Hints().Revision() : 0;
+}
+
+static void Combo_ApHintsVisit(ComboApHintVisitFn visit, void* user) {
+    ComboArchipelago::Client* client = g_apClient.load();
+    if (client == nullptr || visit == nullptr)
+        return;
+    for (const ComboApHints::Hint& hint : client->Hints().Snapshot()) {
+        const ComboApHints::Sentence sentence = ComboApHints::MakeSentence(hint);
+        const ComboApHintRow row = { hint.found ? 1 : 0,          hint.status,
+                                     hint.receiverIsSelf ? 1 : 0, hint.finderIsSelf ? 1 : 0,
+                                     sentence.subject.c_str(),    sentence.place.c_str() };
+        visit(user, &row);
+    }
+}
+
               static_cast<int>(ComboArchipelago::Phase::kConnected) == COMBO_AP_PHASE_CONNECTED &&
               static_cast<int>(ComboArchipelago::Phase::kRefused) == COMBO_AP_PHASE_REFUSED &&
               static_cast<int>(ComboArchipelago::Phase::kWrongRoom) == COMBO_AP_PHASE_WRONG_ROOM);
-static ComboApMenuApi g_apMenuApi = { Combo_ApMenuGetState,    Combo_ApMenuConnect,  Combo_ApMenuDisconnect,
-                                      Combo_ApConsoleRevision, Combo_ApConsoleVisit, Combo_ApConsoleSubmit,
-                                      Combo_ApConsoleClear };
+static ComboApMenuApi g_apMenuApi = { Combo_ApMenuGetState,    Combo_ApMenuConnect,   Combo_ApMenuDisconnect,
+                                      Combo_ApConsoleRevision, Combo_ApConsoleVisit,  Combo_ApConsoleSubmit,
+                                      Combo_ApConsoleClear,    Combo_ApHintsRevision, Combo_ApHintsVisit };
 typedef void (*FnComboUISetArchipelagoApi)(const ComboApMenuApi*);
 static FnComboUISetArchipelagoApi ComboUI_SetArchipelagoApi = nullptr;
 

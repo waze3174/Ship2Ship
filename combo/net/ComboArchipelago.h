@@ -9,7 +9,9 @@
 //   - grants the items the server sends, in the server's order, from the file's saved receivedIndex, the start
 //   inventory
 //     among them (ComboApSync::ReceiveLedger), and writes the index with the grant (GameLayer::GrantBatch);
-//   - reports the goal once per connection.
+//   - reports the goal once per connection;
+//   - keeps the slot's hints (the server's data storage key _read_hints_<team>_<slot>, read on connect and watched with
+//     SetNotify) and shows a notification for each new one that is still open.
 // It syncs only the file whose slot and room it was connected for, and only while the games can take the work.
 #pragma once
 
@@ -20,6 +22,7 @@
 #include <vector>
 
 #include "ComboApConsole.h"
+#include "ComboApHints.h"
 #include "ComboApSync.h"
 
 namespace ComboArchipelago {
@@ -119,6 +122,9 @@ class Client {
 
     // The console's scrollback: what the server prints and what the client says. Thread-safe.
     ComboApConsole::Log& Console();
+
+    // The slot's hints as the server last listed them, for the hint tracker. Thread-safe.
+    ComboApHints::HintBook& Hints();
 
     // A line the player typed into the console ("!hint Bow", chat, or a "/" command). Thread-safe; it is run by the
     // next Tick, on the game thread.

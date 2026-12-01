@@ -233,6 +233,12 @@ target_link_libraries(comboApSyncTest PRIVATE nlohmann_json::nlohmann_json)
 add_executable(comboApConsoleTest EXCLUDE_FROM_ALL tests/ComboApConsoleTest.cpp)
 target_include_directories(comboApConsoleTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+# Unit tests for the server's hints (net/ComboApHints.h): parsing, wording and what a new list makes news of. Header code, no
+# game DLL and no network. Build with `cmake --build <dir> --target comboApHintsTest`, then run the exe.
+add_executable(comboApHintsTest EXCLUDE_FROM_ALL tests/ComboApHintsTest.cpp)
+target_include_directories(comboApHintsTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(comboApHintsTest PRIVATE nlohmann_json::nlohmann_json)
+
 # The real Archipelago client over a fake game, for scripts/ap/client_e2e.py (a local Archipelago server): `comboApClientHarness
 # --slot <name> --seed-name <room>`, commands on stdin. See tests/ComboApClientHarness.cpp.
 add_executable(comboApClientHarness EXCLUDE_FROM_ALL tests/ComboApClientHarness.cpp)

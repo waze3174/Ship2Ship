@@ -13,7 +13,8 @@
 //   say <text>                 a line typed into the console: chat, a "!" server command or a "/" client command
 //   dump                       print one STATE line: the save, the grants and the client's status as JSON
 //   console                    print one CONSOLE line: the console's scrollback, each line as its coloured spans
-//   quit
+//   hints                      print one HINTS line: the slot's hints as the client keeps them (the hint tracker's
+//   list) quit
 //
 // `comboApClientHarness --tls-probe <host:port> [--verify-host <name>] [--cert-store ca.pem]` instead runs one TLS
 // handshake with the client's own certificate checks (RunTlsProbe) and exits with its code: the CI's certificate test.
@@ -226,6 +227,23 @@ json ConsoleJson(Client& client) {
     return { { "lines", lines } };
 }
 
+// The slot's hints as the hint tracker would list them.
+json HintsJson(Client& client) {
+    json hints = json::array();
+    for (const ComboApHints::Hint& hint : client.Hints().Snapshot()) {
+        hints.push_back({ { "text", ComboApHints::HintText(hint) },
+                          { "receiver", hint.receiverName },
+                          { "finder", hint.finderName },
+                          { "item", hint.itemName },
+                          { "location", hint.locationName },
+                          { "found", hint.found },
+                          { "status", hint.status },
+                          { "receiverIsSelf", hint.receiverIsSelf },
+                          { "finderIsSelf", hint.finderIsSelf } });
+    }
+    return { { "revision", client.Hints().Revision() }, { "hints", hints } };
+}
+
 bool ParseOptions(int argc, char** argv, Options& options) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -328,6 +346,9 @@ int main(int argc, char** argv) {
                 client.SubmitInput(rest);
             } else if (verb == "console") {
                 std::cout << "CONSOLE " << ConsoleJson(client).dump(-1, ' ', false, json::error_handler_t::replace)
+                          << std::endl;
+            } else if (verb == "hints") {
+                std::cout << "HINTS " << HintsJson(client).dump(-1, ' ', false, json::error_handler_t::replace)
                           << std::endl;
             } else if (verb == "dump") {
                 json out = { { "game", game.Dump() }, { "status", StatusJson(client.GetStatus()) } };

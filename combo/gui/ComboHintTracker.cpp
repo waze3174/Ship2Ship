@@ -1,5 +1,6 @@
 // combo/gui/ComboHintTracker.cpp — see ComboHintTracker.h
 #include "ComboHintTracker.h"
+#include "ComboArchipelagoPanel.h" // the Archipelago client's table (its hints) and whether an Archipelago file is loaded
 #include "ComboExport.h"
 #include "ComboForeground.h"  // foreground game for the OnlyPaused gate
 #include "ComboTrackerSwap.h" // ForegroundPaused (shared with the icon trackers)
@@ -349,6 +350,104 @@ std::string ToLower(std::string s) {
     return s;
 }
 
+// ---- Archipelago hints ----
+//
+// An Archipelago file has no generator hints; its hints are the server's (`!hint`, and the ones other players ask for
+// that involve this slot). The launcher's client keeps them (combo/net/ComboApHints.h) and hands them over through the
+// Archipelago menu table, so they are read here, not pushed.
+
+struct ApEntry {
+    std::string subject; // "Your Hookshot"
+    std::string place;   // "Kakariko Well Chest in Zelda's world"
+    bool found = false;
+};
+
+std::vector<ApEntry> sApEntries;
+uint64_t sApRevision = 0;
+bool sApRevisionKnown = false;
+
+void CollectApHint(void* user, const ComboApHintRow* row) {
+    ApEntry entry;
+    entry.subject = row->subject ? row->subject : "";
+    entry.place = row->place ? row->place : "";
+    entry.found = row->found != 0;
+    static_cast<std::vector<ApEntry>*>(user)->push_back(std::move(entry));
+}
+
+// Re-reads the launcher's list when it changed (draw thread only).
+void PollApHints() {
+    const ComboApMenuApi* api = ArchipelagoApi();
+    if (api == nullptr || api->hintsRevision == nullptr || api->hintsVisit == nullptr) {
+        sApEntries.clear();
+        sApRevisionKnown = false;
+        return;
+    }
+    const uint64_t revision = api->hintsRevision();
+    if (sApRevisionKnown && revision == sApRevision) {
+        return;
+    }
+    sApRevision = revision;
+    sApRevisionKnown = true;
+    sApEntries.clear();
+    api->hintsVisit(CollectApHint, &sApEntries);
+}
+
+constexpr const char* kApSectionTitle = "Archipelago";
+constexpr const char* kApNoHintsText =
+    "No hints yet. Type !hint <item> in the Archipelago console (Settings > Online > Archipelago); hints other players "
+    "get about your items and locations appear here too.";
+
+// The section's entries that pass the filters; the header's counts are over all of them.
+std::vector<const ApEntry*> ApEntriesShown(const std::string& query, bool hideFound) {
+    std::vector<const ApEntry*> shown;
+    for (const ApEntry& entry : sApEntries) {
+        if (hideFound && entry.found) {
+            continue;
+        }
+        if (!query.empty() && ToLower(entry.subject + "
+" + entry.place).find(query) == std::string::npos) {
+            continue;
+    }
+    shown.push_back(&entry);
+}
+return shown;
+}
+
+// Draws the Archipelago section and returns true when it drew anything. Like the other groups it stays out of the way
+// while the filters hide everything in it.
+bool DrawApSection(const std::string& query, bool hideFound, const ImVec4& theme) {
+    const std::vector<const ApEntry*> shown = ApEntriesShown(query, hideFound);
+    const bool nothingToList = shown.empty();
+    if (nothingToList && (!sApEntries.empty() || !query.empty())) {
+        return false;
+    }
+    const int open = static_cast<int>(
+        std::count_if(sApEntries.begin(), sApEntries.end(), [](const ApEntry& entry) { return !entry.found; }));
+    const std::string header = std::string(kApSectionTitle) + " (" + std::to_string(open) + " open, " +
+                               std::to_string(sApEntries.size() - open) + " found)###" + kApSectionTitle;
+    if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        return true;
+    }
+    if (nothingToList) {
+        ImGui::TextDisabled("%s", kApNoHintsText);
+        return true;
+    }
+    const ImVec4 foundColor(0.6f, 0.6f, 0.6f, 1.0f);
+    int index = 0;
+    for (const ApEntry* entry : shown) {
+        ImGui::PushID(index++);
+        ImGui::TextColored(entry->found ? foundColor : theme, "%s %s", entry->found ? ICON_FA_CHECK : ICON_FA_CIRCLE_O,
+                           entry->subject.c_str());
+        ImGui::Indent();
+        ImGui::PushStyleColor(ImGuiCol_Text, entry->found ? foundColor : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+        ImGui::TextWrapped("is at %s%s", entry->place.c_str(), entry->found ? " (found)" : "");
+        ImGui::PopStyleColor();
+        ImGui::Unindent();
+        ImGui::PopID();
+    }
+    return true;
+}
+
 std::shared_ptr<ComboHintTrackerWindow> sWindow;
 
 } // namespace
@@ -361,7 +460,11 @@ void ComboHintTrackerWindow::DrawElement() {
     const bool showJunk = CVarGetInteger(kCvarShowJunk, 0) != 0;
     const bool hideRead = CVarGetInteger(kCvarHideRead, 0) != 0;
 
-    if (sSlot < 0 || sGroups.empty()) {
+    const bool apFile = ArchipelagoFileLoaded();
+    if (apFile) {
+        PollApHints();
+    }
+    if (!apFile && (sSlot < 0 || sGroups.empty())) {
         ImGui::TextDisabled("No seed loaded.");
         return;
     }
@@ -382,7 +485,9 @@ void ComboHintTrackerWindow::DrawElement() {
             read += e.read ? 1 : 0;
         }
     }
-    ImGui::TextDisabled("Revealed %d / %d", read, total);
+    if (!sGroups.empty()) {
+        ImGui::TextDisabled("Revealed %d / %d", read, total);
+    }
     ImGui::Separator();
 
     const ImVec4 kReadColor(0.6f, 0.6f, 0.6f, 1.0f);
@@ -435,7 +540,8 @@ void ComboHintTrackerWindow::DrawElement() {
             ImGui::PopID();
         }
     }
-    if (shownTotal == 0) {
+    const bool apSectionShown = apFile && DrawApSection(query, hideRead, theme);
+    if (shownTotal == 0 && !apSectionShown) {
         ImGui::TextDisabled("Nothing to show with the current filters.");
     }
 }
@@ -519,7 +625,8 @@ void DrawHintTrackerSharedPanel() {
             changed = true;
         }
         ComboMenu_PopButton();
-        ImGui::TextDisabled("One window for both games' combo-generated hints.");
+        ImGui::TextDisabled(
+            "One window for both games' combo-generated hints, and for an Archipelago file's server hints.");
 
         ImGui::SeparatorText("Appearance");
         const char* kWindowTypes[] = { "Floating (overlay)", "Window" };
