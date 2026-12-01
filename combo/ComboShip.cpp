@@ -1417,6 +1417,12 @@ static FnReleaseChecks MM_ReleaseRemainingChecks = nullptr;
 typedef int (*FnReleaseForeignChecks)(int);
 static FnReleaseForeignChecks SOH_ReleaseForeignChecks = nullptr;
 static FnReleaseForeignChecks MM_ReleaseForeignChecks = nullptr;
+// Catching an Archipelago file up with the server: the named checks (a JSON array of the game's own check names) are
+// marked obtained and their items given. Returns how many it marked and, in the last argument, how many items it
+// gave; ComboRelease::kCannotRelease when the game holds no rando save for the slot.
+typedef int (*FnReleaseNamedChecks)(const char* namesJson, int fileNum, int* itemsGiven);
+static FnReleaseNamedChecks SOH_ReleaseNamedChecks = nullptr;
+static FnReleaseNamedChecks MM_ReleaseNamedChecks = nullptr;
 static int (*SOH_ComboReleaseOnBossKillEnabled)(void) = nullptr;
 static bool g_comboReleased[2] = { false, false };
 static std::atomic<bool> g_releasePending[2] = {};
@@ -2838,6 +2844,24 @@ static bool Combo_ApReady() {
 static std::string Combo_ApConsoleConnect(const std::string& address, const std::string& password);
 static void Combo_ApMenuDisconnect();
 
+// One game's part of a catch-up: its checks named by the game's own names. A game that cannot take them (no rando save
+// for the slot, or an older build without the export) leaves the result not done.
+static void Combo_ApCatchUpGame(FnReleaseNamedChecks take, const std::vector<std::string>& checkNames,
+                                ComboApSync::CatchUpResult& total) {
+    if (checkNames.empty())
+        return;
+    int itemsGiven = 0;
+    const int marked = take != nullptr
+                           ? take(nlohmann::json(checkNames).dump().c_str(), g_comboCompletionSlot, &itemsGiven)
+                           : ComboRelease::kCannotRelease;
+    if (marked == ComboRelease::kCannotRelease) {
+        total.done = false;
+        return;
+    }
+    total.checks += marked;
+    total.items += itemsGiven;
+}
+
 class LauncherApGame final : public ComboArchipelago::GameLayer {
   public:
     ComboArchipelago::SaveRecord LoadedRecord() override {
@@ -2864,6 +2888,29 @@ class LauncherApGame final : public ComboArchipelago::GameLayer {
 
     bool GoalReached() override {
         return g_comboTriforceDone || ComboBossesComplete(g_comboCompletion);
+    }
+
+    // Both games' saves are written once, when the catch-up is done. Items of the other game go through the cross-game
+    // delivery, as for a pickup, and the Shared Items tiers are reconciled afterwards.
+    ComboApSync::CatchUpResult CatchUp(const std::vector<std::string>& locations) override try {
+        const ComboApSync::LocationsByGame split = ComboApSync::SplitLocationsByGame(locations);
+        ComboApSync::CatchUpResult result;
+        result.done = true;
+        {
+            const SaveBatchGuard ootSaves(SOH_ComboSaveBatchBegin, SOH_ComboSaveBatchEnd);
+            const SaveBatchGuard mmSaves(MM_ComboSaveBatchBegin, MM_ComboSaveBatchEnd);
+            Combo_ApCatchUpGame(SOH_ReleaseNamedChecks, split.oot, result);
+            Combo_ApCatchUpGame(MM_ReleaseNamedChecks, split.mm, result);
+        }
+        if (result.checks > 0)
+            g_sharedReconcilePending = true;
+        return result;
+    } catch (const std::exception& e) {
+        ComboLog::Error() << "[ComboShip] Archipelago: catching up threw: " << e.what();
+        return {};
+    } catch (...) {
+        ComboLog::Error() << "[ComboShip] Archipelago: catching up threw a non-std exception";
+        return {};
     }
 
     // The grants and the new count are saved together: both games write their saves once when the batch closes, and the
@@ -6016,6 +6063,8 @@ int main(int argc, char** argv) {
     MM_ReleaseRemainingChecks = (FnReleaseChecks)GetSym(mmModule, "MM_ReleaseRemainingChecks");
     SOH_ReleaseForeignChecks = (FnReleaseForeignChecks)GetSym(sohModule, "SOH_ReleaseForeignChecks");
     MM_ReleaseForeignChecks = (FnReleaseForeignChecks)GetSym(mmModule, "MM_ReleaseForeignChecks");
+    SOH_ReleaseNamedChecks = (FnReleaseNamedChecks)GetSym(sohModule, "SOH_ReleaseNamedChecks");
+    MM_ReleaseNamedChecks = (FnReleaseNamedChecks)GetSym(mmModule, "MM_ReleaseNamedChecks");
     SOH_ComboHealthGetState = (FnShelfGet)GetSym(sohModule, "SOH_ComboHealthGetState");
     SOH_ComboHealthSetState = (FnShelfSet)GetSym(sohModule, "SOH_ComboHealthSetState");
     MM_ComboHealthGetState = (FnShelfGet)GetSym(mmModule, "MM_ComboHealthGetState");

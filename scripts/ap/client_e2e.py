@@ -15,6 +15,7 @@ The zips are what Archipelago's Generate.py writes: the multidata and one <room>
 """
 import argparse
 import asyncio
+import collections
 import json
 import os
 import pathlib
@@ -198,6 +199,8 @@ class Observer:
         self.port, self.slot, self.game = port, slot, game
         self.item_names = {v: k for k, v in ids["items"].items()}
         self.received = {}  # the server's list: index -> item name
+        self.location_names = set()  # the slot's locations, from the server's Connected packet
+        self.all_location_names = {v: k for k, v in ids["locations"].items()}
         self.stop = threading.Event()
         self.thread = threading.Thread(target=lambda: asyncio.run(self._run()), daemon=True)
         self.thread.start()
@@ -223,6 +226,9 @@ class Observer:
                             "cmd": "Connect", "game": self.game, "name": self.slot, "uuid": str(uuid.uuid4()),
                             "password": None, "version": {"major": 0, "minor": 6, "build": 4, "class": "Version"},
                             "items_handling": ITEMS_HANDLING, "tags": ["Tracker"], "slot_data": False}]))
+                    elif packet["cmd"] == "Connected":
+                        every = packet["missing_locations"] + packet["checked_locations"]
+                        self.location_names = {self.all_location_names[i] for i in every if i in self.all_location_names}
                     elif packet["cmd"] == "ReceivedItems":
                         for offset, item in enumerate(packet["items"]):
                             self.received[packet["index"] + offset] = self.item_names.get(item["item"], "?")
@@ -261,6 +267,22 @@ class Room:
             if to_player is None or other["player"] == to_player:
                 out.append((self.location_name(other["game"], other["check"]), other["item"]))
         return [o for o in out if o[0] in self.ids["locations"]]
+
+    def placements(self, slot):
+        """Every check of `slot` as the game's seed placed it: AP location name -> {"game", "name"} for an item of this
+        slot (the item's own game and native name), or None for another player's item."""
+        seed = self.seeds[slot]
+        placed = {}
+        for game in ("oot", "mm"):
+            for check, item in seed[game]["placements"].items():
+                placed[self.location_name(game, check)] = {"game": game, "name": item}
+        for entry in seed["foreign"]:
+            if not entry.get("ap"):
+                placed[self.location_name(entry["checkGame"], entry["checkName"])] = {
+                    "game": entry["itemGame"], "name": entry["itemName"]}
+        for other in seed["archipelago"]["otherPlayersItems"]:
+            placed[self.location_name(other["game"], other["check"])] = None
+        return {name: item for name, item in placed.items() if name in self.ids["locations"]}
 
     def own_checks(self, slot):
         seed = self.seeds[slot]
@@ -408,6 +430,106 @@ def test_two_slots(args, ids, check, work):
               str(nobody.dump()["status"]))
         nobody.quit()
     finally:
+        server.stop()
+
+
+def test_catch_up(args, ids, check, work):
+    """A second save of a slot catches up with what the first one opened.
+
+    Save A opens some checks that hold its own items and some that hold another player's, then stops. Save B, a fresh
+    save of the same slot (the same file on another machine), connects: every check A opened is marked obtained in B,
+    the items of this slot among them are given once, another player's are only marked, and nothing is sent again. The
+    other direction, a reconnect, a restart and a game that cannot take the catch-up yet are checked too."""
+    room = Room(args.two, work / "catchup", ids)
+    placed = room.placements("One")
+    placements_file = work / "catchup" / "One.placements.json"
+    placements_file.write_text(json.dumps(placed))
+    extra = ("--placements", str(placements_file))
+    candidates = [name for name in room.own_checks("One") if placed.get(name)]
+    foreign = [name for name, _ in room.other_checks("One")]
+    held = lambda names: collections.Counter((placed[n]["game"], placed[n]["name"]) for n in names)
+    given = lambda h: collections.Counter((c["game"], c["name"]) for c in h.dump()["game"]["caughtUp"])
+    server = Server(args.python, args.ap_core, room.multidata, args.port, work / "catchup-server.log")
+    started = []
+    try:
+        server.start()
+        a, a_state = new_harness(args.harness, room, "One", args.port, work, "pc", extra=extra)
+        started.append(a)
+        check("the first save connects", wait_until(lambda: a.phase() == PHASE_CONNECTED))
+        # A check the oracle can never reach is not a location of the world, and opening it sends nothing: keep the
+        # candidates the server lists for the slot.
+        view = Observer(args.port, "One", "Ship2Ship", ids)
+        wait_until(lambda: view.location_names)
+        own = [name for name in candidates if name in view.location_names]
+        view_names = set(view.location_names)
+        view.close()
+        first_own, later_own = own[:6], own[6:9]
+        away = [name for name in foreign if name in view_names][:4]
+        check("nine of the candidates are locations of the world", len(own) >= 9, str(len(own)))
+        a.send("open " + "|".join(first_own + away))
+        check("the server holds the first save's 10 checks", wait_until(lambda: a.dump()["status"]["checksKnown"] >= 10))
+        check("the first save has nothing to catch up on", a.dump()["game"]["caughtUp"] == [])
+        a.quit()
+        started.remove(a)
+
+        b, b_state = new_harness(args.harness, room, "One", args.port, work, "deck", extra=extra)
+        started.append(b)
+        check("the second save connects", wait_until(lambda: b.phase() == PHASE_CONNECTED))
+        check("it takes the checks it lacked", wait_until(lambda: len(b.dump()["game"]["obtained"]) >= 10))
+        time.sleep(1.5)
+        game = b.dump()["game"]
+        check("it marks every check the first save opened, and no other", set(game["obtained"]) == set(first_own + away),
+              str(sorted(game["obtained"])))
+        check("it is given the first save's own items, each once", given(b) == held(first_own), str(given(b)))
+        check("another player's items are only marked", not any(c["location"] in away for c in game["caughtUp"]))
+        check("it says what it caught up on", any("Caught up" in t and "10 checks, 6 items" in t for t in game["toasts"]),
+              str(game["toasts"]))
+        check("it sends nothing the server holds", not any("sent " in line for line in b.log_lines), str(b.log_lines[-4:]))
+
+        b.send("disconnect")
+        check("it disconnects", wait_until(lambda: b.phase() == PHASE_OFF))
+        b.send("connect")
+        check("and reconnects", wait_until(lambda: b.phase() == PHASE_CONNECTED))
+        time.sleep(1.5)
+        check("a reconnect changes nothing", given(b) == held(first_own) and len(b.dump()["game"]["obtained"]) == 10)
+        b.quit()
+        started.remove(b)
+        b, _ = new_harness(args.harness, room, "One", args.port, work, "deck", extra=extra)
+        started.append(b)
+        check("a restart reconnects", wait_until(lambda: b.phase() == PHASE_CONNECTED))
+        time.sleep(1.5)
+        check("a restart of the game changes nothing", given(b) == held(first_own) and
+              len(b.dump()["game"]["obtained"]) == 10)
+
+        b.send("open " + "|".join(later_own))
+        check("the second save opens three more checks", wait_until(lambda: b.dump()["status"]["checksKnown"] >= 13))
+        a, _ = new_harness(args.harness, room, "One", args.port, work, "pc", extra=extra)
+        started.append(a)
+        check("the first save comes back", wait_until(lambda: a.phase() == PHASE_CONNECTED))
+        check("and takes the three", wait_until(lambda: len(a.dump()["game"]["caughtUp"]) >= 3))
+        time.sleep(1.5)
+        check("it is given those three items only, once", given(a) == held(later_own), str(given(a)))
+        check("it holds all 13 checks", len(a.dump()["game"]["obtained"]) == 13)
+        check("and sends nothing", not any("sent " in line for line in a.log_lines), str(a.log_lines[-4:]))
+        check("the second save is given nothing it opened itself", given(b) == held(first_own))
+
+        c, _ = new_harness(args.harness, room, "One", args.port, work, "late", extra=extra + ("--not-ready",))
+        started.append(c)
+        c.send("failcatchup 1")
+        check("a save waiting on the game connects", wait_until(lambda: c.phase() == PHASE_CONNECTED))
+        time.sleep(1.5)
+        check("it takes nothing while the games are not ready", c.dump()["game"]["obtained"] == [])
+        c.send("ready 1")
+        time.sleep(2)
+        check("and nothing while the game cannot take the catch-up",
+              c.dump()["game"]["obtained"] == [] and given(c) == collections.Counter())
+        c.send("failcatchup 0")
+        check("it catches up once the game can", wait_until(lambda: len(c.dump()["game"]["obtained"]) >= 13))
+        time.sleep(1.5)
+        check("with each own item given once", given(c) == held(first_own + later_own), str(given(c)))
+    finally:
+        for h in started:
+            h.quit()
         server.stop()
 
 
@@ -760,6 +882,7 @@ def main():
     suites = []
     if args.two:
         suites.append(("two Ship2Ship slots", test_two_slots))
+        suites.append(("catch up", test_catch_up))
         suites.append(("console", test_console))
     if args.start_inventory:
         suites.append(("start inventory", test_start_inventory))

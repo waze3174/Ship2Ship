@@ -4,8 +4,11 @@
 // cutscene and no textbox. Deviation record: docs/deviations/rando.md "Release checks on boss kill".
 #ifdef COMBO_BUILD
 
+#include <set>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include <libultraship/libultraship.h>
 
@@ -208,21 +211,45 @@ bool IsRemainingForeign(RandomizerCheck rc) {
            Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet() == RG_COMBO_FOREIGN;
 }
 
-// Releases every check `wanted` picks and returns them.
-std::vector<RandomizerCheck> ReleaseWhere(bool (*wanted)(RandomizerCheck)) {
-    std::vector<RandomizerCheck> released;
+// The checks `wanted` picks.
+template <class Wanted> std::vector<RandomizerCheck> PickChecks(Wanted wanted) {
+    std::vector<RandomizerCheck> picked;
     for (const Rando::Location& location : Rando::StaticData::GetLocationTable()) {
-        const RandomizerCheck rc = location.GetRandomizerCheck();
-        if (!wanted(rc)) {
-            continue;
+        if (wanted(location.GetRandomizerCheck())) {
+            picked.push_back(location.GetRandomizerCheck());
         }
+    }
+    return picked;
+}
+
+void ReleaseChecks(const std::vector<RandomizerCheck>& checks) {
+    for (const RandomizerCheck rc : checks) {
         if (!ReleaseCheck(rc)) {
             SPDLOG_WARN("[ComboShip] release: '{}' has no world flag to spend; its pickup may give again",
-                        location.GetName());
+                        Rando::StaticData::GetLocation(rc)->GetName());
         }
-        released.push_back(rc);
     }
+}
+
+// Releases every check `wanted` picks and returns them.
+template <class Wanted> std::vector<RandomizerCheck> ReleaseWhere(Wanted wanted) {
+    const std::vector<RandomizerCheck> released = PickChecks(wanted);
+    ReleaseChecks(released);
     return released;
+}
+
+// Whether releasing the check hands the player an item: not a trap, and not another player's item (Archipelago).
+bool GivesItem(RandomizerCheck rc) {
+    const RandomizerGet placed = Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet();
+    if (placed == RG_ICE_TRAP) {
+        return false;
+    }
+    if (placed != RG_COMBO_FOREIGN) {
+        return true;
+    }
+    const ComboRando::ForeignItem* foreign =
+        OOT_LookupForeign(gSaveContext.fileNum, Rando::StaticData::GetLocation(rc)->GetName());
+    return foreign != nullptr && !foreign->trap && !foreign->ap;
 }
 
 // A row the tracker shows and counts without it being a check to release, such as a shop's unshuffled slots under
@@ -281,6 +308,46 @@ extern "C" COMBO_EXPORT int SOH_ReleaseRemainingChecks(void) try {
     return ComboRelease::kCannotRelease;
 } catch (...) {
     SPDLOG_ERROR("[ComboShip] SOH_ReleaseRemainingChecks threw a non-std exception");
+    return ComboRelease::kCannotRelease;
+}
+
+// Catches an Archipelago file up with its server: each named check that is still owed (shuffled, not obtained) is
+// marked collected, its world pickup spent and, when it holds an item of this slot, the item given, as the release does
+// for every check. `namesJson` is a JSON array of check names. A check that is already obtained or not shuffled is left
+// alone, so naming one twice gives nothing twice. Returns how many checks it marked, with the number of items it gave
+// in `itemsGiven`, or ComboRelease::kCannotRelease when OOT holds no rando save for `fileNum`.
+extern "C" COMBO_EXPORT int SOH_ReleaseNamedChecks(const char* namesJson, int fileNum, int* itemsGiven) try {
+    if (!IS_RANDO || gSaveContext.fileNum != fileNum || namesJson == nullptr) {
+        return ComboRelease::kCannotRelease;
+    }
+    const nlohmann::json parsed = nlohmann::json::parse(namesJson);
+    const std::set<std::string> named = parsed.get<std::set<std::string>>();
+    const std::vector<RandomizerCheck> owed = PickChecks([&named](RandomizerCheck rc) {
+        return IsRemaining(rc) && named.count(Rando::StaticData::GetLocation(rc)->GetName()) != 0;
+    });
+    int given = 0;
+    for (const RandomizerCheck rc : owed) {
+        given += GivesItem(rc) ? 1 : 0;
+    }
+    if (!owed.empty()) {
+        SaveBatch saveBatch;
+        ReleaseChecks(owed);
+        CheckTracker::SpoilAreasFromChecks(owed);
+        CheckTracker::RecalculateAllAreaTotals();
+        CheckTracker::RecalculateAvailableChecks();
+        Combo_PersistOOT();
+    }
+    if (itemsGiven != nullptr) {
+        *itemsGiven = given;
+    }
+    SPDLOG_INFO("[ComboShip] SOH_ReleaseNamedChecks: marked {} of {} named checks, gave {} items", owed.size(),
+                named.size(), given);
+    return static_cast<int>(owed.size());
+} catch (const std::exception& e) {
+    SPDLOG_ERROR("[ComboShip] SOH_ReleaseNamedChecks threw: {}", e.what());
+    return ComboRelease::kCannotRelease;
+} catch (...) {
+    SPDLOG_ERROR("[ComboShip] SOH_ReleaseNamedChecks threw a non-std exception");
     return ComboRelease::kCannotRelease;
 }
 

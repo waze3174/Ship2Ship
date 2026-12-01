@@ -8,6 +8,7 @@
 //   ready 0|1                  whether the games can take work (the played game in play, the other save resident)
 //   goal 0|1                   whether the file's goal is reached
 //   failgrants 0|1             make the next grants fail, as a game that cannot take them
+//   failcatchup 0|1            make the catch-up with the server fail, as a game whose other save is not resident
 //   file <key>                 load another file: its saved count is then the harness's state of that key
 //   connect | disconnect       the menu's buttons
 //   say <text>                 a line typed into the console: chat, a "!" server command or a "/" client command
@@ -18,6 +19,11 @@
 //
 // `comboApClientHarness --tls-probe <host:port> [--verify-host <name>] [--cert-store ca.pem]` instead runs one TLS
 // handshake with the client's own certificate checks (RunTlsProbe) and exits with its code: the CI's certificate test.
+//
+// `--placements <file>` is the seed of the slot as far as the catch-up needs it: a JSON object of Archipelago location
+// name -> {"game": "oot"|"mm", "name": <the item's native name>} for a check that holds an item of this slot, or null
+// for one that holds another player's. A location it does not list is not shuffled. A catch-up marks the checks it
+// takes obtained and records the items it gives under "caughtUp".
 //
 // The fake save is a JSON file (--state), written with each grant exactly as the launcher writes the received index
 // with a grant, so a second run of the harness on the same file is a restart of the game.
@@ -55,7 +61,9 @@ struct Options {
     std::string certStorePath;
     std::string tlsProbe;
     std::string verifyHost;
+    std::string placementsPath;
     bool connectAtStart = true;
+    bool startNotReady = false;
 };
 
 class FakeGame final : public GameLayer {
@@ -69,6 +77,11 @@ class FakeGame final : public GameLayer {
             state_ = json::object();
         }
         state_["files"] = state_.value("files", json::object());
+        ready_.store(!options.startNotReady);
+        std::ifstream placements(options.placementsPath);
+        if (placements.is_open()) {
+            placements_ = json::parse(placements);
+        }
     }
 
     SaveRecord LoadedRecord() override {
@@ -92,6 +105,30 @@ class FakeGame final : public GameLayer {
     }
     bool GoalReached() override {
         return goal_.load();
+    }
+    ComboApSync::CatchUpResult CatchUp(const std::vector<std::string>& locations) override {
+        ComboApSync::CatchUpResult result;
+        if (failCatchUp_.load()) {
+            return result;
+        }
+        result.done = true;
+        json& file = File();
+        for (const std::string& name : locations) {
+            const auto placed = placements_.find(name);
+            json& obtained = file["obtained"];
+            if (placed == placements_.end() || std::find(obtained.begin(), obtained.end(), name) != obtained.end()) {
+                continue;
+            }
+            obtained.push_back(name);
+            ++result.checks;
+            if (placed->is_object()) {
+                file["caughtUp"].push_back(
+                    { { "location", name }, { "game", placed->at("game") }, { "name", placed->at("name") } });
+                ++result.items;
+            }
+        }
+        Save();
+        return result;
     }
     bool GrantBatch(const std::vector<Grant>& grants, int newReceivedIndex) override {
         if (failGrants_.load()) {
@@ -157,6 +194,9 @@ class FakeGame final : public GameLayer {
     void SetFailGrants(bool fail) {
         failGrants_.store(fail);
     }
+    void SetFailCatchUp(bool fail) {
+        failCatchUp_.store(fail);
+    }
     json Dump() {
         json out = File();
         out["fileKey"] = fileKey_;
@@ -170,6 +210,7 @@ class FakeGame final : public GameLayer {
             file = { { "receivedIndex", 0 },
                      { "obtained", json::array() },
                      { "granted", json::array() },
+                     { "caughtUp", json::array() },
                      { "toasts", json::array() } };
         }
         return file;
@@ -190,10 +231,12 @@ class FakeGame final : public GameLayer {
     Client* client_ = nullptr;
     Target target_;
     json state_;
+    json placements_ = json::object();
     int fileKey_ = 0;
     std::atomic<bool> ready_{ true };
     std::atomic<bool> goal_{ false };
     std::atomic<bool> failGrants_{ false };
+    std::atomic<bool> failCatchUp_{ false };
 };
 
 std::vector<std::string> Split(const std::string& text, char separator) {
@@ -266,8 +309,12 @@ bool ParseOptions(int argc, char** argv, Options& options) {
             options.tlsProbe = next();
         } else if (arg == "--verify-host") {
             options.verifyHost = next();
+        } else if (arg == "--placements") {
+            options.placementsPath = next();
         } else if (arg == "--no-connect") {
             options.connectAtStart = false;
+        } else if (arg == "--not-ready") {
+            options.startNotReady = true;
         } else {
             std::cerr << "unknown argument " << arg << "\n";
             return false;
@@ -276,7 +323,8 @@ bool ParseOptions(int argc, char** argv, Options& options) {
     if (options.slot.empty() && options.tlsProbe.empty()) {
         std::cerr
             << "usage: comboApClientHarness --slot <name> --seed-name <room> [--server ws://127.0.0.1:38281] "
-               "[--state file] [--cache dir] [--password p] [--cert-store ca.pem] [--no-connect]\n"
+               "[--state file] [--cache dir] [--password p] [--cert-store ca.pem] [--placements seed.json] "
+               "[--not-ready] [--no-connect]\n"
                "       comboApClientHarness --tls-probe <host:port> [--verify-host <name>] [--cert-store ca.pem]\n";
         return false;
     }
@@ -336,6 +384,8 @@ int main(int argc, char** argv) {
                 game.SetGoal(rest == "1");
             } else if (verb == "failgrants") {
                 game.SetFailGrants(rest == "1");
+            } else if (verb == "failcatchup") {
+                game.SetFailCatchUp(rest == "1");
             } else if (verb == "file") {
                 game.SetFile(std::stoi(rest));
             } else if (verb == "connect") {

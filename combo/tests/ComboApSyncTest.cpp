@@ -3,6 +3,7 @@
 // Tests for the online client's bookkeeping (combo/net/ComboApSync.h): which checks to send, which received items to
 // grant, and what a restart, a reconnect, a repeated list, a lost packet or another room does to either. Build and run:
 // `cmake --build <dir> --target comboApSyncTest`, then run the exe; it exits 0 when every check passes.
+#include <set>
 #include <string>
 #include <vector>
 
@@ -302,6 +303,85 @@ void TestTheItemsHandlingTakesOtherWorldsAndTheStartInventoryOnly() {
     CHECK((kItemsHandling & 0b100) != 0);
 }
 
+// ---- catch up ----
+
+using NameSet = std::set<std::string>;
+
+void TestOnlyChecksTheSaveLacksAreCaughtUp() {
+    CatchUpLedger ledger;
+    const NameSet held = { "A (OoT)", "B (OoT)", "C (MM)", "D (MM)" };
+    CHECK((ledger.Plan(held, { "A (OoT)", "C (MM)" }) == Names{ "B (OoT)", "D (MM)" }));
+    CHECK(ledger.Plan(held, { "A (OoT)", "B (OoT)", "C (MM)", "D (MM)" }).empty());
+    CHECK(ledger.Plan({}, {}).empty());
+}
+
+void TestACheckTheGameTookIsNotPlannedAgain() {
+    CatchUpLedger ledger;
+    const NameSet held = { "A (OoT)", "B (OoT)" };
+    const Names owed = ledger.Plan(held, {});
+    CHECK(owed.size() == 2);
+    ledger.Settle(owed);
+    CHECK(ledger.Plan(held, {}).empty()); // a name the game does not shuffle is not offered every poll
+    CHECK((ledger.Plan({ "A (OoT)", "B (OoT)", "E (OoT)" }, {}) == Names{ "E (OoT)" }));
+}
+
+void TestAListTheGameCouldNotTakeIsOfferedAgain() {
+    CatchUpLedger ledger;
+    const NameSet held = { "A (OoT)", "B (MM)" };
+    CHECK(ledger.Plan(held, {}).size() == 2);
+    CHECK(ledger.Plan(held, {}).size() == 2); // nothing was settled
+    ledger.Settle({ "A (OoT)", "B (MM)" });
+    CHECK(ledger.Plan(held, {}).empty());
+}
+
+void TestAConnectionOrAnotherFileLooksAtEveryCheckAgain() {
+    CatchUpLedger ledger;
+    const NameSet held = { "A (OoT)" };
+    ledger.Settle({ "A (OoT)" });
+    CHECK(ledger.Plan(held, {}).empty());
+    ledger.Reset();
+    CHECK(ledger.Plan(held, {}).size() == 1);
+    // The save's own flag is the record: once it holds the check, even a fresh ledger plans nothing.
+    CHECK(ledger.Plan(held, { "A (OoT)" }).empty());
+}
+
+void TestARestartedSaveNeverGrantsACaughtUpCheckTwice() {
+    const NameSet held = { "A (OoT)", "B (MM)" };
+    Names save; // the game's obtained checks, which survive a restart
+    CatchUpLedger first;
+    for (const std::string& name : first.Plan(held, save)) {
+        save.push_back(name); // the game marks it and gives its item
+    }
+    CHECK(save.size() == 2);
+    CatchUpLedger afterRestart; // a new process, a fresh ledger, the same save
+    CHECK(afterRestart.Plan(held, save).empty());
+}
+
+void TestLocationsAreSplitByTheirGameTag() {
+    const LocationsByGame split = SplitLocationsByGame({ "KF Chest (OoT)", "Clock Town Chest (MM)", "Odd", "X (OoT)" });
+    CHECK((split.oot == Names{ "KF Chest", "X" }));
+    CHECK((split.mm == Names{ "Clock Town Chest" }));
+    CHECK((split.unknown == Names{ "Odd" }));
+}
+
+void TestTheCatchUpToastCountsChecksAndItems() {
+    CatchUpResult result;
+    result.done = true;
+    CHECK(CatchUpToasts(result).empty());
+    result.checks = 12;
+    result.items = 3;
+    const auto toasts = CatchUpToasts(result);
+    CHECK(toasts.size() == 1);
+    CHECK(toasts[0].prefix == "Caught up");
+    CHECK(toasts[0].message == "12 checks, 3 items");
+    CHECK(toasts[0].suffix == "from your other save");
+    result.checks = 1;
+    result.items = 1;
+    CHECK(CatchUpToasts(result)[0].message == "1 check, 1 item");
+    result.items = 0;
+    CHECK(CatchUpToasts(result)[0].message == "1 check, 0 items");
+}
+
 } // namespace
 
 int main() {
@@ -331,6 +411,13 @@ int main() {
     TestABurstShowsAFewToastsAndASummary();
     TestTheStartInventoryShowsNoToasts();
     TestTheItemsHandlingTakesOtherWorldsAndTheStartInventoryOnly();
+    TestOnlyChecksTheSaveLacksAreCaughtUp();
+    TestACheckTheGameTookIsNotPlannedAgain();
+    TestAListTheGameCouldNotTakeIsOfferedAgain();
+    TestAConnectionOrAnotherFileLooksAtEveryCheckAgain();
+    TestARestartedSaveNeverGrantsACaughtUpCheckTwice();
+    TestLocationsAreSplitByTheirGameTag();
+    TestTheCatchUpToastCountsChecksAndItems();
     if (ComboTest::gFailures != 0) {
         std::cerr << ComboTest::gFailures << " of " << ComboTest::gChecks << " checks failed\n";
         return 1;

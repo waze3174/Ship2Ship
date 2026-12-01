@@ -4,8 +4,11 @@
 // cutscene and no textbox. Deviation record: docs/deviations/rando.md "Release checks on boss kill".
 #ifdef COMBO_BUILD
 
+#include <set>
 #include <string>
+#include <vector>
 
+#include <nlohmann/json.hpp>
 #include <libultraship/libultraship.h>
 
 #include "ComboExport.h"
@@ -36,6 +39,14 @@ bool IsRemaining(const RandoSaveCheck& check) {
 // A remaining check holding an Ocarina of Time item: what a release of Ocarina of Time collects from MM.
 bool IsRemainingForeign(const RandoSaveCheck& check) {
     return IsRemaining(check) && check.randoItemId == RI_COMBO_FOREIGN;
+}
+
+bool IsRemainingCheck(RandoCheckId rc) {
+    return IsRemaining(RANDO_SAVE_CHECKS[rc]);
+}
+
+bool IsRemainingForeignCheck(RandoCheckId rc) {
+    return IsRemainingForeign(RANDO_SAVE_CHECKS[rc]);
 }
 
 void MarkCollected(RandoSaveCheck& check) {
@@ -87,22 +98,47 @@ void ReleaseCheck(RandoCheckId rc) {
     ReleaseNative(rc, placed);
 }
 
-// Releases every check `wanted` picks, with one container write for the lot (ComboSaveBatch). Returns how many.
-int ReleaseWhere(bool (*wanted)(const RandoSaveCheck&)) {
-    ComboSaveBatch saveBatch;
-    int released = 0;
+// The checks `wanted` picks.
+template <class Wanted> std::vector<RandoCheckId> PickChecks(Wanted wanted) {
+    std::vector<RandoCheckId> picked;
     for (const auto& [rc, _] : Rando::StaticData::Checks) {
-        if (!wanted(RANDO_SAVE_CHECKS[rc])) {
-            continue;
+        if (wanted(rc)) {
+            picked.push_back(rc);
         }
+    }
+    return picked;
+}
+
+// Releases `checks`, with one container write for the lot (ComboSaveBatch).
+void ReleaseChecks(const std::vector<RandoCheckId>& checks) {
+    ComboSaveBatch saveBatch;
+    for (const RandoCheckId rc : checks) {
         ReleaseCheck(rc);
-        ++released;
     }
     // The batch writes only a save something asked for, and a trap or an Ocarina of Time item asks for none.
-    if (released > 0) {
+    if (!checks.empty()) {
         SaveManager_SaveCurrentForCombo();
     }
-    return released;
+}
+
+// Releases every check `wanted` picks. Returns how many.
+template <class Wanted> int ReleaseWhere(Wanted wanted) {
+    const std::vector<RandoCheckId> released = PickChecks(wanted);
+    ReleaseChecks(released);
+    return static_cast<int>(released.size());
+}
+
+// Whether releasing the check hands the player an item: not a trap, and not another player's item (Archipelago).
+bool GivesItem(RandoCheckId rc) {
+    const RandoItemId placed = RANDO_SAVE_CHECKS[rc].randoItemId;
+    if (placed == RI_TRAP) {
+        return false;
+    }
+    if (placed != RI_COMBO_FOREIGN) {
+        return true;
+    }
+    const ComboRando::ForeignItem* foreign = Rando::MiscBehavior::MM_LookupForeign(rc);
+    return foreign != nullptr && !foreign->trap && !foreign->ap;
 }
 
 } // namespace
@@ -113,7 +149,7 @@ extern "C" COMBO_EXPORT int MM_ReleaseRemainingChecks(void) try {
     if (!IS_RANDO || gSaveContext.fileNum == 0xFF) {
         return ComboRelease::kCannotRelease;
     }
-    const int released = ReleaseWhere(IsRemaining);
+    const int released = ReleaseWhere(IsRemainingCheck);
     Notification::Emit({ .message = ComboRelease::ReleasedMessage(released), .suffix = ComboRelease::kMmName });
     SPDLOG_INFO("[ComboShip] MM_ReleaseRemainingChecks: released {} checks", released);
     return released;
@@ -122,6 +158,38 @@ extern "C" COMBO_EXPORT int MM_ReleaseRemainingChecks(void) try {
     return ComboRelease::kCannotRelease;
 } catch (...) {
     SPDLOG_ERROR("[ComboShip] MM_ReleaseRemainingChecks threw a non-std exception");
+    return ComboRelease::kCannotRelease;
+}
+
+// Catches an Archipelago file up with its server: each named check that is still owed (shuffled, not obtained) is
+// marked obtained and, when it holds an item of this slot, the item given, as the release does for every check.
+// `namesJson` is a JSON array of check names (Rando::StaticData::GetCheckDisplayName). A check that is already obtained
+// or not shuffled is left alone, so naming one twice gives nothing twice. Returns how many checks it marked, with the
+// number of items it gave in `itemsGiven`, or ComboRelease::kCannotRelease when MM holds no rando save for `fileNum`.
+extern "C" COMBO_EXPORT int MM_ReleaseNamedChecks(const char* namesJson, int fileNum, int* itemsGiven) try {
+    if (!IS_RANDO || gSaveContext.fileNum != fileNum || namesJson == nullptr) {
+        return ComboRelease::kCannotRelease;
+    }
+    const std::set<std::string> named = nlohmann::json::parse(namesJson).get<std::set<std::string>>();
+    const std::vector<RandoCheckId> toRelease = PickChecks([&named](RandoCheckId rc) {
+        return IsRemainingCheck(rc) && named.count(Rando::StaticData::GetCheckDisplayName(rc)) != 0;
+    });
+    int given = 0;
+    for (const RandoCheckId rc : toRelease) {
+        given += GivesItem(rc) ? 1 : 0;
+    }
+    ReleaseChecks(toRelease);
+    if (itemsGiven != nullptr) {
+        *itemsGiven = given;
+    }
+    SPDLOG_INFO("[ComboShip] MM_ReleaseNamedChecks: marked {} of {} named checks, gave {} items", toRelease.size(),
+                named.size(), given);
+    return static_cast<int>(toRelease.size());
+} catch (const std::exception& e) {
+    SPDLOG_ERROR("[ComboShip] MM_ReleaseNamedChecks threw: {}", e.what());
+    return ComboRelease::kCannotRelease;
+} catch (...) {
+    SPDLOG_ERROR("[ComboShip] MM_ReleaseNamedChecks threw a non-std exception");
     return ComboRelease::kCannotRelease;
 }
 
@@ -134,7 +202,7 @@ extern "C" COMBO_EXPORT int MM_ReleaseForeignChecks(int fileNum) try {
     if (!IS_RANDO || gSaveContext.fileNum != fileNum) {
         return ComboRelease::kCannotRelease;
     }
-    const int collected = ReleaseWhere(IsRemainingForeign);
+    const int collected = ReleaseWhere(IsRemainingForeignCheck);
     SPDLOG_INFO("[ComboShip] MM_ReleaseForeignChecks: collected {} MM checks holding Ocarina of Time items", collected);
     return collected;
 } catch (const std::exception& e) {

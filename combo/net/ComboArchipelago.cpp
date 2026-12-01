@@ -284,6 +284,8 @@ struct Client::Impl {
     uint64_t seenSession = 0;
     ComboApSync::SendLedger sends;
     ComboApSync::ReceiveLedger receives;
+    ComboApSync::CatchUpLedger catchUp;
+    bool catchUpWarned = false; // the game could not take the catch-up, and the log says so once
     bool connected = false;
     bool recordTracked = false;
     SaveRecord trackedRecord;
@@ -319,6 +321,7 @@ struct Client::Impl {
     bool RecordMatchesTarget(const SaveRecord& record);
     void TrackRecord(const SaveRecord& record);
     void GrantItems(Clock::time_point now);
+    void CatchUpWithServer(const std::vector<std::string>& obtained);
     void ShowHintToasts();
     void SendChecks(Clock::time_point now);
     void ReportStatus();
@@ -671,6 +674,8 @@ void Client::Impl::Apply(const EventBody& body) {
         allLocations = joined->allLocations;
         itemNames = joined->itemNames;
         receivedList.clear();
+        catchUp.Reset();
+        catchUpWarned = false;
         readyAsked = false;
         receives.DropBuffered();
         reported = Reported::kNone;
@@ -824,6 +829,7 @@ void Client::Impl::TrackRecord(const SaveRecord& record) {
     trackedRecord = record;
     if (record.valid) {
         receives.Reset(record.receivedIndex);
+        catchUp.Reset();
         askSync = connected;
     }
     reported = Reported::kNone;
@@ -869,12 +875,38 @@ void Client::Impl::ShowHintToasts() {
     hintToasts.clear();
 }
 
+// Checks another save of the slot opened: the server holds them, this file does not. Planned before the send, from the
+// same list of obtained checks, so a check just opened here is never mistaken for one to catch up on.
+void Client::Impl::CatchUpWithServer(const std::vector<std::string>& obtained) {
+    const std::vector<std::string> owed = catchUp.Plan(sends.known(), obtained);
+    if (owed.empty()) {
+        return;
+    }
+    const ComboApSync::CatchUpResult result = game.CatchUp(owed);
+    for (const ComboApSync::ToastText& toast : ComboApSync::CatchUpToasts(result)) {
+        game.Toast(toast);
+    }
+    if (result.checks > 0) {
+        Report(LogLevel::kInfo, "caught up with the server: " + std::to_string(result.checks) + " checks, " +
+                                    std::to_string(result.items) + " items given");
+    }
+    if (result.done) {
+        catchUp.Settle(owed);
+        catchUpWarned = false;
+    } else if (!catchUpWarned) {
+        catchUpWarned = true;
+        Report(LogLevel::kWarn, "the game could not take the catch-up with the server yet; trying again");
+    }
+}
+
 void Client::Impl::SendChecks(Clock::time_point now) {
     if (now - lastLocationPoll < kLocationPollInterval) {
         return;
     }
     lastLocationPoll = now;
-    std::vector<std::string> fresh = sends.Plan(game.ObtainedLocations());
+    const std::vector<std::string> obtained = game.ObtainedLocations();
+    CatchUpWithServer(obtained);
+    std::vector<std::string> fresh = sends.Plan(obtained);
     if (!fresh.empty()) {
         QueueCommand(SendCommand{ std::move(fresh) });
     }

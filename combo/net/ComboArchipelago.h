@@ -9,6 +9,9 @@
 //   - grants the items the server sends, in the server's order, from the file's saved receivedIndex, the start
 //   inventory
 //     among them (ComboApSync::ReceiveLedger), and writes the index with the grant (GameLayer::GrantBatch);
+//   - catches the file up with the slot: every check the server holds that the file has not obtained (another save of
+//     the slot opened it) is marked obtained, and the item the seed placed there is given when it is ours
+//     (ComboApSync::CatchUpLedger, GameLayer::CatchUp);
 //   - reports the goal once per connection;
 //   - keeps the slot's hints (the server's data storage key _read_hints_<team>_<slot>, read on connect and watched with
 //     SetNotify) and shows a notification for each new one that is still open.
@@ -68,6 +71,13 @@ class GameLayer {
 
     // True once the file's goal is reached (both final bosses, or the Triforce Piece count).
     virtual bool GoalReached() = 0;
+
+    // Marks these checks (Archipelago location names, "<check> (OoT)" or "<check> (MM)") obtained in the file, for
+    // whichever game owns each, and gives the item the seed placed at each one that holds an item of this slot, the
+    // way opening the check would; an item of another player is only marked. A check the file already obtained, or
+    // does not shuffle, is left alone, so asking twice gives nothing twice. `done` is false when a game could not take
+    // its part yet; the same list is then offered again.
+    virtual ComboApSync::CatchUpResult CatchUp(const std::vector<std::string>& locations) = 0;
 
     // Gives the items and saves `newReceivedIndex` in the same save write. Returns false when it could not; nothing is
     // then counted as given and the same items come again.

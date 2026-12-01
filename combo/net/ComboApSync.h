@@ -8,6 +8,8 @@
 //   ReceiveLedger  which received items to grant. The save stores one number, receivedIndex, the count of the server's
 //                  items already given. The server resends its whole list on every connect, so a restart, a reconnect
 //                  and a server restart all land here as the same packet and are told apart by index alone.
+//   CatchUpLedger  which checks the server holds that this save has not obtained: the ones another save of the slot
+//                  opened. The save's own obtained flag is the record, so a restart cannot grant one twice.
 //   JudgeRoom      a file only syncs with the room it was generated for.
 //   ApGrantTarget  which game an item belongs to, and its native name.
 //   PlanToasts     what a burst of received items shows.
@@ -326,6 +328,84 @@ inline std::vector<ToastText> PlanToasts(const std::vector<ReceivedItem>& batch)
         toasts.push_back({ "Received", std::to_string(more) + " more items", "" });
     }
     return toasts;
+}
+
+// ---- catch up ----
+
+// What the server holds for the slot that the loaded save does not: another save of the slot (the same file on another
+// machine) opened those checks. The save marks each one obtained, and gives the item the seed placed there when it is
+// ours, which is what opening the check would have done. The save's obtained flag is the only record: a check the save
+// has marked is never planned again, so a restart, a reconnect or a second save cannot give an item twice. Locations
+// the game could not take yet (the other game's save is not resident) stay planned until it can.
+class CatchUpLedger {
+  public:
+    // A connection was made or another file loaded: every check is looked at again.
+    void Reset() {
+        settled_.clear();
+    }
+
+    // The server-held checks (`serverHeld`) that the save has not obtained (`obtained`) and that no earlier call
+    // settled.
+    std::vector<std::string> Plan(const std::set<std::string>& serverHeld,
+                                  const std::vector<std::string>& obtained) const {
+        const std::set<std::string> have(obtained.begin(), obtained.end());
+        std::vector<std::string> owed;
+        for (const std::string& name : serverHeld) {
+            if (have.count(name) == 0 && settled_.count(name) == 0) {
+                owed.push_back(name);
+            }
+        }
+        return owed;
+    }
+
+    // The game took the list: what it marked is obtained now, and what it left (not a check the file shuffles) will not
+    // be offered again on this connection.
+    void Settle(const std::vector<std::string>& names) {
+        settled_.insert(names.begin(), names.end());
+    }
+
+  private:
+    std::set<std::string> settled_;
+};
+
+// The AP names of a list of checks, by game: the names the games know them by, with the tag cut off.
+struct LocationsByGame {
+    std::vector<std::string> oot;
+    std::vector<std::string> mm;
+    std::vector<std::string> unknown; // a name with neither game's tag
+};
+
+inline LocationsByGame SplitLocationsByGame(const std::vector<std::string>& names) {
+    LocationsByGame split;
+    for (const std::string& name : names) {
+        if (EndsWith(name, ComboRando::kApOotTag)) {
+            split.oot.push_back(name.substr(0, name.size() - std::strlen(ComboRando::kApOotTag)));
+        } else if (EndsWith(name, ComboRando::kApMmTag)) {
+            split.mm.push_back(name.substr(0, name.size() - std::strlen(ComboRando::kApMmTag)));
+        } else {
+            split.unknown.push_back(name);
+        }
+    }
+    return split;
+}
+
+// What a catch-up did, as the game reports it.
+struct CatchUpResult {
+    bool done = false; // false: the game could not take (some of) the list yet; it is offered again
+    int checks = 0;    // checks marked obtained
+    int items = 0;     // of those, items of this slot given to the player (another player's items are only marked)
+};
+
+// "Caught up: 12 checks, 3 items from your other save"; nothing to say when no check was marked.
+inline std::vector<ToastText> CatchUpToasts(const CatchUpResult& result) {
+    if (result.checks <= 0) {
+        return {};
+    }
+    const auto counted = [](int n, const char* one, const char* many) {
+        return std::to_string(n) + " " + (n == 1 ? one : many);
+    };
+    return { { "Caught up", counted(result.checks, "check", "checks") + ", " + counted(result.items, "item", "items"),
+               "from your other save" } };
 }
 
 } // namespace ComboApSync
