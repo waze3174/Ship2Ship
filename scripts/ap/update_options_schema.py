@@ -4,7 +4,8 @@
 the option table (CVar, name key, value texts, default) with the menu's groups and the logic tricks, and for Majora's
 Mask the option table with the menu's names and ranges (mm/2s2h/Rando/StaticData/OptionSchema.cpp). This script turns
 that dump and Ship2Ship's English language file (soh/assets/custom/lang/en_US.json, which holds OoT's names and
-descriptions) into apworld/ship2ship/data/options_schema.json, which the apworld builds its options from.
+descriptions) into apworld/ship2ship/data/options_schema.json, which the apworld builds its options from, and into
+apworld/ship2ship/docs/tricks_en.md, the list of trick name tags a player picks from for `oot_tricks`.
 
 A setting is a toggle when its values are exactly Off and On, a range when its values are the numbers of an arithmetic
 sequence, and a choice otherwise. Ship2Ship's own goal, Archipelago's own options and settings the oracle cannot honor
@@ -27,6 +28,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 DEFAULT_OUT = ROOT / "apworld" / "ship2ship" / "data" / "options_schema.json"
 DEFAULT_LANG = ROOT / "soh" / "assets" / "custom" / "lang" / "en_US.json"
+DEFAULT_TRICKS_DOC = ROOT / "apworld" / "ship2ship" / "docs" / "tricks_en.md"
 SCHEMA_VERSION = 1
 DUMP_VERSION = 1
 
@@ -264,6 +266,18 @@ def build_schema(dump, lang):
     }
 
 
+def tricks_reference(schema):
+    """The Markdown table of every trick: the name tag `oot_tricks` takes, what the game calls it and where it applies."""
+    rows = ["| Name tag | Trick | Area | Quest | Difficulty |", "| --- | --- | --- | --- | --- |"]
+    for trick in schema[OOT]["tricks"]:
+        cells = [f"`{trick['tag']}`", trick["name"], trick["area"], trick["quest"], ", ".join(trick["difficulty"])]
+        rows.append("| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |")
+    intro = ("# Ocarina of Time logic tricks\n\n"
+             "Name the tricks the logic may use in `oot_tricks`, by the name tag in the first column. This list is "
+             "written from the game's own trick table by `scripts/ap/update_options_schema.py`.\n\n")
+    return intro + "\n".join(rows) + "\n"
+
+
 def problems_of(schema):
     problems = []
     keys = [option["key"] for game in (OOT, MM) for option in schema[game]["options"]]
@@ -297,6 +311,7 @@ def main():
     parser.add_argument("--cwd", default=".")
     parser.add_argument("--lang", type=pathlib.Path, default=DEFAULT_LANG)
     parser.add_argument("--out", type=pathlib.Path, default=DEFAULT_OUT)
+    parser.add_argument("--tricks-doc", type=pathlib.Path, default=DEFAULT_TRICKS_DOC)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--write", action="store_true")
@@ -313,10 +328,13 @@ def main():
         if problems:
             sys.exit("; ".join(problems))
         write_json(args.out, schema)
-        print(f"{args.out} written: {counts}")
+        args.tricks_doc.write_text(tricks_reference(schema), encoding="utf-8", newline="\n")
+        print(f"{args.out} and {args.tricks_doc.name} written: {counts}")
         return
     if not args.out.exists() or json.loads(args.out.read_text(encoding="utf-8")) != schema:
         problems.append(f"{args.out.name} is stale. Run update_options_schema.py --write and commit it.")
+    if not args.tricks_doc.exists() or args.tricks_doc.read_text(encoding="utf-8") != tricks_reference(schema):
+        problems.append(f"{args.tricks_doc.name} is stale. Run update_options_schema.py --write and commit it.")
     if problems:
         sys.exit("\n".join(problems))
     print(f"{args.out.name} is current: {counts}")

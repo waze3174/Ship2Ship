@@ -535,7 +535,7 @@ class PackagingTest(unittest.TestCase):
                 manifest = json.loads(archive.read("ship2ship/archipelago.json"))
             self.assertTrue(all(name.startswith("ship2ship/") for name in names))
             for required in ("__init__.py", "data/ids.json", "data/groups.json", "data/shared_families.json", "data/options_schema.json",
-                             "docs/setup_en.md", "docs/en_Ship2Ship.md"):
+                             "docs/setup_en.md", "docs/en_Ship2Ship.md", "docs/tricks_en.md"):
                 self.assertIn(f"ship2ship/{required}", names)
             self.assertFalse([n for n in names if "__pycache__" in n])
             self.assertEqual((manifest["game"], manifest["compatible_version"], manifest["version"]),

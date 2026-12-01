@@ -383,7 +383,7 @@ jobs:
         run: |
           ./comborando --ap-options-schema "$RUNNER_TEMP/ap-options-dump.json"
           python3 -I "$GITHUB_WORKSPACE/scripts/ap/update_options_schema.py" --dump "$RUNNER_TEMP/ap-options-dump.json" \
-            --out "$RUNNER_TEMP/options_schema.json" --write
+            --out "$RUNNER_TEMP/options_schema.json" --tricks-doc "$RUNNER_TEMP/tricks_en.md" --write
       - name: Upload the option schema
         if: always()
         uses: actions/upload-artifact@v4
@@ -392,6 +392,7 @@ jobs:
           path: |
             ${{ runner.temp }}/ap-options-dump.json
             ${{ runner.temp }}/options_schema.json
+            ${{ runner.temp }}/tricks_en.md
           if-no-files-found: warn
       - name: Check the option schema
         run: python3 -I scripts/ap/update_options_schema.py --dump "$RUNNER_TEMP/ap-options-dump.json" --check

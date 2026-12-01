@@ -118,7 +118,7 @@ class MmSettings(OptionDict):
 class OotTricks(OptionSet):
     """Ocarina of Time logic tricks to allow, by their stable name tags (for example VisCol): the entries of the
     "oot" > "enabledTricks" list of a seed file made in Ship2Ship with those tricks turned on. The game's trick menu
-    names every one."""
+    names every one, and so does the tricks list (tricks_en.md) in the apworld's guide."""
     display_name = "Ocarina of Time Tricks"
     valid_keys = option_schema().trick_tags()
 
