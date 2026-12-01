@@ -22,6 +22,7 @@
 #include "ComboTimersWindow.h"      // combo-owned overlay timers (#173)
 #include "ComboDiscordPanel.h"      // Settings > Discord: Rich Presence switches
 #include "ComboArchipelagoPanel.h"  // Settings > Online > Archipelago
+#include "ComboApYamlExportPanel.h" // Randomizer > Archipelago: the YAML export
 #include "rando/CrossForeign.h"     // ComboRando::ContainerPath — anchored save-container location
 #include "rando/ComboPlaythrough.h" // plando: ParseSpoilerPlacements + Suffix/BuildForeignArray + slot paths
 #include "rando/ComboApSeed.h"      // plando refuses an Archipelago seed
@@ -1606,6 +1607,9 @@ void ComboMenu::DrawHubEntry(const HubEntry& entry) {
             break;
         case HubEntry::COMBO_BACK_TO_BACK:
             DrawBackToBackSharedPanel();
+            break;
+        case HubEntry::COMBO_AP_EXPORT:
+            DrawArchipelagoExportPanel();
             break;
     }
 }

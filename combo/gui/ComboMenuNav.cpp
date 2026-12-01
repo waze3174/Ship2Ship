@@ -26,6 +26,7 @@ constexpr const char* kGroupCrossGame = "Cross-game";
 constexpr const char* kGroupOot = "Ocarina of Time";
 constexpr const char* kGroupMm = "Majora's Mask";
 constexpr const char* kGroupCombo = "Combo";
+constexpr const char* kGroupArchipelago = "Archipelago";
 
 struct Alias {
     const char* portLabel;
@@ -207,6 +208,12 @@ std::vector<HubGroup> RandomizerGroups(const ComboMenuModel& model) {
     combo.push_back(MakeEntry(scope, kGroupCombo, "Plandomizer", HubEntry::COMBO_PLANDO,
                               "spoiler place items edit placements play"));
     AddGroup(groups, kGroupCombo, std::move(combo));
+
+    std::vector<HubEntry> archipelago;
+    archipelago.push_back(MakeEntry(scope, kGroupArchipelago, "Export to YAML", HubEntry::COMBO_AP_EXPORT,
+                                    "archipelago yaml export player slot name options creator apworld multiworld "
+                                    "settings file"));
+    AddGroup(groups, kGroupArchipelago, std::move(archipelago));
     return groups;
 }
 

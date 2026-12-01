@@ -24,7 +24,7 @@ CREATOR_FILE = "OptionsCreator.py"
 CREATOR_CHECKS = ["NamedRange", "Range", "Toggle", "TextChoice", "Choice", "FreeText"]
 CREATOR_COLLECTIONS = ["OptionSet", "OptionList", "OptionCounter"]
 RAW_BLOCKS = {"oot_settings", "mm_settings"}
-HAND_WRITTEN_KEYS = {"games", "goal", "triforce_pieces_required", "triforce_pieces_total", "shared_items",
+HAND_WRITTEN_KEYS = {"games", "starting_game", "goal", "triforce_pieces_required", "triforce_pieces_total", "shared_items",
                      "unified_inventory", "form_logic_credit", "lost_woods_link", "mm_entrances", "cross_entrances",
                      "cross_entrance_percent", "oot_settings", "mm_settings", "oot_tricks", "start_inventory_from_pool"}
 

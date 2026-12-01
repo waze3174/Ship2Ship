@@ -55,7 +55,10 @@ set(COMBOUI_SOURCES
     gui/ComboDiscordPanel.cpp
     gui/ComboArchipelagoPanel.cpp
     gui/ComboArchipelagoConsole.cpp
+    gui/ComboApYamlExportPanel.cpp
 )
+# The apworld's option schema as bytes, for the Randomizer tab's YAML export (and comborando's, and the tests').
+include(CMake/ComboApOptionsSchemaData.cmake)
 add_library(comboui SHARED ${COMBOUI_SOURCES})
 set_target_properties(comboui PROPERTIES PREFIX "")
 # ImGui's std::string InputText helper ships in the fetched tree but not in libultraship's ImGui
@@ -89,7 +92,8 @@ target_include_directories(comboui PRIVATE
     # header soh's own extractor vendors, not an soh include: comboui stays soh-independent.
     ${CMAKE_CURRENT_SOURCE_DIR}/../soh/soh/Extractor
 )
-target_link_libraries(comboui PRIVATE libultraship)
+target_link_libraries(comboui PRIVATE libultraship combo_ap_options_schema_data)
+target_compile_definitions(comboui PRIVATE COMBO_SHIP2SHIP_VERSION="${SHIP2SHIP_VERSION}")
 # ComboMenu.cpp opens the co-op diagnostics folder via ShellExecuteW.
 if(WIN32)
     target_link_libraries(comboui PRIVATE shell32)
@@ -164,7 +168,7 @@ add_dependencies(Ship2Ship
 # build entirely — build it explicitly with `cmake --build <dir> --target comborando` when wanted.
 add_executable(comborando EXCLUDE_FROM_ALL ComboRandoHeadless.cpp)
 target_include_directories(comborando PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(comborando PRIVATE nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+target_link_libraries(comborando PRIVATE nlohmann_json::nlohmann_json combo_ap_options_schema_data ${CMAKE_DL_LIBS})
 # The identity `comborando --oracle` reports in hello.
 target_compile_definitions(comborando PRIVATE
     COMBO_SHIP2SHIP_VERSION="${SHIP2SHIP_VERSION}"
@@ -244,6 +248,13 @@ target_link_libraries(comboApServerHintsTest PRIVATE nlohmann_json::nlohmann_jso
 add_executable(comboApClientHarness EXCLUDE_FROM_ALL tests/ComboApClientHarness.cpp)
 target_include_directories(comboApClientHarness PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(comboApClientHarness PRIVATE ship2ship_apclient)
+
+# Unit tests for the Archipelago YAML export (rando/ComboApYamlExport.h) against the apworld's own option schema, and the
+# exporter the Python round trip (scripts/ap/test_yaml_export.py) drives: header code, no game DLL. Build with
+# `cmake --build <dir> --target comboApYamlExportTest`, then run the exe.
+add_executable(comboApYamlExportTest EXCLUDE_FROM_ALL tests/ComboApYamlExportTest.cpp)
+target_include_directories(comboApYamlExportTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(comboApYamlExportTest PRIVATE nlohmann_json::nlohmann_json combo_ap_options_schema_data)
 
 # Unit tests for the cross-game playthrough walk and the requiredness pare-down (ComboPlaythrough.h) against fake logic
 # oracles: header code, no game DLL. Build with `cmake --build <dir> --target comboPlaythroughTest`, then run the exe.

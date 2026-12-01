@@ -450,8 +450,10 @@ OTRGlobals::OTRGlobals(HeadlessRandoTag) {
     // check) so IsQuestOfLocationActive keeps the right dungeon locations in the pool.
     hasOriginal = std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs("oot.o2r", appShortName));
     hasMasterQuest = std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs("oot-mq.o2r", appShortName));
+    // No archive beside the generator (the Archipelago apworld's bundled one has none): the logic knows both quests, so
+    // every Master Quest setting applies, as it does in the game with both archives.
     if (!hasOriginal && !hasMasterQuest)
-        hasOriginal = true; // fallback: assume vanilla so the location pool isn't empty
+        hasOriginal = hasMasterQuest = true;
 }
 #endif
 
@@ -5139,6 +5141,23 @@ extern "C" COMBO_EXPORT const char* SOH_DumpRandoOptionSchema(void) {
 // ComboShip: the settings-scoped pool prep that SOH_ApplyRandoPlacements depends on (ItemReset
 // iterates allLocations). On generation this runs inside SOH_DumpRandoStaticData; the reload/drop
 // path (which skips the fill) must run it explicitly before applying saved placements.
+// The tricks a CSV of trick tags names, each once. The CSV may still hold the older numbered spelling
+// (StaticData::trickToEnum keeps both); a name nobody knows names nothing.
+static std::set<RandomizerTrick> Combo_TricksOfCsv(const std::string& csv) {
+    std::set<RandomizerTrick> tricks;
+    for (size_t start = 0; start < csv.size();) {
+        size_t comma = csv.find(',', start);
+        std::string tag = csv.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        start = (comma == std::string::npos) ? csv.size() : comma + 1;
+        if (tag.empty())
+            continue;
+        auto it = Rando::StaticData::trickToEnum.find(tag);
+        if (it != Rando::StaticData::trickToEnum.end())
+            tricks.insert(it->second);
+    }
+    return tricks;
+}
+
 // ComboShip: the player's enabled tricks live in the EnabledTricks CVar (CSV of stable trick NameTags,
 // written by the rando menu). Nothing else pushes them into the Context — SetAllToContext reads the
 // per-trick Options, whose cvar names are empty, so it leaves every trick off. Apply the CVar to
@@ -5148,17 +5167,22 @@ static void Combo_ApplyEnabledTricks() {
     auto ctx = OTRGlobals::Instance->gRandoContext;
     for (int i = 0; i < RT_MAX; i++)
         ctx->GetTrickOption(static_cast<RandomizerTrick>(i)).Set(RO_GENERIC_OFF);
-    std::string csv = CVarGetString(CVAR_RANDOMIZER_SETTING("EnabledTricks"), "");
-    for (size_t start = 0; start < csv.size();) {
-        size_t comma = csv.find(',', start);
-        std::string tag = csv.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
-        start = (comma == std::string::npos) ? csv.size() : comma + 1;
-        if (tag.empty())
-            continue;
-        auto it = Rando::StaticData::trickToEnum.find(tag);
-        if (it != Rando::StaticData::trickToEnum.end())
-            ctx->GetTrickOption(it->second).Set(RO_GENERIC_ON);
+    for (const RandomizerTrick trick : Combo_TricksOfCsv(CVarGetString(CVAR_RANDOMIZER_SETTING("EnabledTricks"), "")))
+        ctx->GetTrickOption(trick).Set(RO_GENERIC_ON);
+}
+
+// The stable NameTags of the tricks a CSV names, as a JSON array: what the Archipelago YAML export writes for
+// oot_tricks, resolved by the same table the generator reads the CVar with.
+extern "C" COMBO_EXPORT const char* SOH_TrickTagsOfCsv(const char* csv) {
+    static std::string buf;
+    nlohmann::json tags = nlohmann::json::array();
+    for (const RandomizerTrick trick : Combo_TricksOfCsv(csv != nullptr ? csv : "")) {
+        const std::string& tag = Rando::Settings::GetInstance()->GetTrickSetting(trick).GetNameTag();
+        if (!tag.empty())
+            tags.push_back(tag);
     }
+    buf = tags.dump();
+    return buf.c_str();
 }
 
 // The ExcludedLocations CSV is only parsed on SoH's GUI generate path; the combo prep paths must parse

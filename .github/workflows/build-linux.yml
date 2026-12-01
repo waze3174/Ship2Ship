@@ -141,6 +141,14 @@ jobs:
           cmake --build build-cmake --target comboPlaythroughTest -j 4
           ./build-cmake/combo/comboPlaythroughTest
 
+      # The Randomizer tab's Archipelago YAML export against the apworld's option schema (compiled in): the slot name's
+      # rules, the file name and what each menu setting becomes. Pure header code; the same executable feeds the round-trip
+      # test below.
+      - name: Archipelago YAML export unit tests (comboApYamlExportTest)
+        run: |
+          cmake --build build-cmake --target comboApYamlExportTest -j 4
+          ./build-cmake/combo/comboApYamlExportTest
+
       # The in-game hints of an Archipelago slot (other players' items, items in other worlds, the pare-down's start
       # items): pure header code.
       - name: Archipelago hints unit tests (comboApHintsTest)
@@ -298,6 +306,11 @@ jobs:
       # a YAML of 0.3.0 with only the raw settings blocks must still ask for the same seed.
       - name: Typed options in Archipelago's options creator
         run: python3 -I scripts/ap/test_apworld_options.py --ap-root archipelago-core
+
+      # The exported YAML read back: a known set of menu settings goes through the exporter, the YAML is loaded with the
+      # apworld's own option classes, and the request the world would make asks for the same settings.
+      - name: Archipelago YAML export round trip
+        run: python3 -I scripts/ap/test_yaml_export.py --ap-root archipelago-core --exporter build-cmake/combo/comboApYamlExportTest
 
       # The player template a release attaches next to the apworld, written by Archipelago's own template generator
       # from the apworld in the pinned core. A missing or empty template fails the step.

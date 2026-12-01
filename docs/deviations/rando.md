@@ -3396,3 +3396,45 @@ the games' own option definitions so the two cannot drift. Mostly combo-owned (`
 **On future merges:** a new MM option in `Options.cpp` needs a row in `OptionSchema.cpp`. A new OoT option needs nothing
 but its English name in `soh/assets/custom/lang/en_US.json`. Either way, run `scripts/ap/update_options_schema.py
 --write` and commit `apworld/ship2ship/data/options_schema.json`; CI fails on a stale file.
+
+## Archipelago catch-up and YAML export (Ship2Ship 0.3.1)
+
+**Catch-up with the server.** A save of an Archipelago slot that connects marks every check the server holds for the
+slot that the save has not obtained, and gives the item the seed placed there when it is the slot's own. This is what
+moving a slot to another machine needs (play on the PC, then connect the same slot from a fresh save on the Deck): the
+server remembers the checks, the save does not. Another player's item at such a check is only marked; the server has
+given it to them already.
+
+- **Code.** The ledger and the toast text are pure (`combo/net/ComboApSync.h`: `CatchUpLedger`, `SplitLocationsByGame`,
+  `CatchUpToasts`; `comboApSyncTest`). `ComboArchipelago.cpp` plans it every location poll from the same list of obtained
+  checks the send uses, before the send, so a check opened just now is never mistaken for one to catch up on. Each game
+  does its part in a new export, `SOH_ReleaseNamedChecks` and `MM_ReleaseNamedChecks` (the combo-owned
+  `ComboReleaseChecks.cpp` of each game, next to the boss release): the check is collected the way a release does it,
+  its world pickup spent and the item given, so the trackers and the hint tracker's found status follow.
+  `LauncherApGame::CatchUp` (`ComboShip.cpp`) calls both inside one save batch and queues a Shared Items reconcile.
+- **Exactly once.** The check's obtained flag in the save is the only record: a check that is obtained is never named
+  again, so a reconnect, a restart or the other direction (the Deck back to the PC) gives nothing twice. A game that cannot
+  take the list yet (the other game's save is not resident) leaves it planned, and it is offered again.
+- **Toast.** "Caught up: N checks, M items from your other save".
+- **Tests.** `comboApSyncTest` (the ledger) and `scripts/ap/client_e2e.py` "catch up": a fresh second save of the slot
+  against Archipelago's own MultiServer, with a restart, a reconnect, the reverse direction and a game that cannot take it.
+
+**Export to YAML.** Randomizer > Archipelago > Export to YAML writes `Ship2Ship-<name>.yaml` under `Archipelago/` in the
+data folder: the typed-option player file of the apworld for the current menu settings. The slot name follows
+Archipelago's rules (at most 16 characters, no `{`, `}` or `%`). Nothing about the options is written twice: the
+exporter (`combo/rando/ComboApYamlExport.h`) reads `apworld/ship2ship/data/options_schema.json`, compiled in by
+`combo/CMake/ComboApOptionsSchemaData.cmake`, and the cross-game CVars and tables the in-game generator reads. Choice names
+are quoted, because YAML reads a bare `yes`, `no`, `on` or `off` as a boolean. Settings the schema lists as not typed (the
+goal's, No Logic, lists) are not exported and are listed in the file and in the panel. `comborando --ap-export-yaml <out>
+--config <ship2ship.json> --slot <name>` runs the same exporter on a config file. Vendored deviation: `soh`
+`OTRGlobals.cpp` `SOH_TrickTagsOfCsv` (the trick CSV's tags, through the table the generator reads the CVar with, so the
+older numbered spelling resolves too). Tests: `comboApYamlExportTest` and `scripts/ap/test_yaml_export.py`, which loads the
+exporter's file with the apworld's own option classes and compares the `open` request with the CVars. What the Archipelago
+world cannot hold stays out of the file: MM's `StartingItems` list (when the player has emptied it, Majora's Mask's
+Ocarina of Time and Song of Time are shuffled in a normal seed and start in an Archipelago one), the excluded locations
+and the goal's own settings.
+
+**Master Quest in the bundled generator.** A headless run with neither `oot.o2r` nor `oot-mq.o2r` beside it (the
+apworld's bundled `comborando` has none) now treats both quests as available (`OTRGlobals` headless constructor), so the
+Master Quest settings apply as they do in the game with both archives. Before, they were disabled and every Archipelago
+slot generated with vanilla dungeons. A folder holding exactly one archive is unchanged.

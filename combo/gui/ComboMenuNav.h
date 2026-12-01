@@ -42,7 +42,8 @@ struct HubEntry {
         COMBO_CROSS_GAME,
         COMBO_DISCORD,
         COMBO_ARCHIPELAGO,
-        COMBO_BACK_TO_BACK
+        COMBO_BACK_TO_BACK,
+        COMBO_AP_EXPORT
     };
     std::string label; // the page's name; its sidebar text goes through DisplayName
     std::string group; // owning group, "" for the first group of a tab

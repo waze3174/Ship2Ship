@@ -38,6 +38,10 @@ grouped by game and menu section, with the game's own names and defaults. The al
 The `starting_game` option picks the game the file starts in: Ocarina of Time, Majora's Mask or random (Archipelago
 draws it from the multiworld's seed).
 
+To start from the settings you already play with, press Randomizer > Archipelago > "Export current randomizer settings
+to Archipelago YAML" in Ship2Ship, type your slot name (at most 16 characters) and take the file it writes (the folder
+is shown, with an "Open folder" button).
+
 Two advanced blocks, `oot_settings` and `mm_settings`, still take raw setting names as Ship2Ship's seed files store them
 (for example `gRandoSettings.ShuffleCows: 1`, copied from the `oot` > `settings` block of a seed file). They are not in
 the Options Creator, and what they list overrides the typed options, so a YAML written for 0.3.0 asks for the same seed.
@@ -60,6 +64,13 @@ Start Ship2Ship, go to the file select and either drop `AP_<seed>_P<n>_<name>.sh
 Combo > Randomizer and press "Load seed file...". Then start a new Randomizer file as for any seed. A check that holds
 another player's item shows "<Player>'s <Item>" and gives nothing; opening it sends the check to the server and shows
 "Sent <Item> to <Player>".
+
+## Moving a slot between machines
+
+A save of your slot that connects catches up with what the server already holds for the slot: every check opened from
+another save is marked in this one, and the items the seed placed in those checks are given (a toast says "Caught up").
+So you can play on the PC, then connect the same slot from a new file on the Steam Deck without moving the save.
+Items other players found for you come from the server as usual.
 
 ## Connecting
 

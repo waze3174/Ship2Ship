@@ -47,6 +47,8 @@
 #include <vector>
 
 #include "rando/ComboApOptionsSchema.h"
+#include "rando/ComboApOptionsSchemaData.h"
+#include "rando/ComboApYamlExport.h"
 #include "rando/ComboApTables.h"
 #include "rando/ComboAttempt.h"
 #include "rando/ComboLostWoodsLink.h"
@@ -283,6 +285,9 @@ static int Run(int argc, char** argv) {
     bool oracleMode = false;         // --oracle: the Archipelago oracle protocol on stdin/stdout
     std::string apTablesFile;        // --ap-tables <file>: every item and check, under the AP names
     std::string apOptionsSchemaFile; // --ap-options-schema <file>: the shape of every setting of both games
+    std::string apYamlFile;   // --ap-export-yaml <file>: a ship2ship.json's randomizer settings as an AP player file
+    std::string apYamlConfig; // --config <ship2ship.json>: where --ap-export-yaml reads the settings
+    std::string apYamlSlot;   // --slot <name>: the player's slot name in that file
     std::string playthroughJsonFile; // --playthrough-json <file>: pass 1's spheres and counts, for scripts
     std::string dumpEntrancesFile;   // full-coop-sync §B1: write MM's entrance graph and exit
     std::string mmEntrancesArg;      // §B1: "off" | "all" | csv of overworld,interior,dungeon,decoupled,mixed
@@ -333,6 +338,12 @@ static int Run(int argc, char** argv) {
             apTablesFile = argv[++i];
         } else if (a == "--ap-options-schema" && i + 1 < argc) {
             apOptionsSchemaFile = argv[++i];
+        } else if (a == "--ap-export-yaml" && i + 1 < argc) {
+            apYamlFile = argv[++i];
+        } else if (a == "--config" && i + 1 < argc) {
+            apYamlConfig = argv[++i];
+        } else if (a == "--slot" && i + 1 < argc) {
+            apYamlSlot = argv[++i];
         } else if (a == "--seed" && i + 1 < argc)
             seed = argv[++i];
         else if (a == "--count" && i + 1 < argc)
@@ -857,6 +868,34 @@ static int Run(int argc, char** argv) {
         return 0;
     };
 
+    // The Randomizer tab's "Export to Archipelago YAML" for a config file, without a window: the exporter the menu
+    // runs, over the CVars of `--config` (ComboApYamlExport.h).
+    auto writeApYaml = [&]() {
+        namespace ApYaml = ComboRando::ApYaml;
+        std::string error = ApYaml::SlotNameProblem(apYamlSlot);
+        nlohmann::json config;
+        if (error.empty())
+            ApYaml::ConfigSettings::Load(apYamlConfig, config, error);
+        if (!error.empty()) {
+            std::cerr << "[comborando] --ap-export-yaml: " << error << "\n";
+            return 2;
+        }
+        const auto tagsOfCsv = Sym<const char* (*)(const char*)>(soh, "SOH_TrickTagsOfCsv");
+        const ApYaml::ConfigSettings settings(config, [&](const std::string& csv) {
+            return tagsOfCsv ? nlohmann::json::parse(tagsOfCsv(csv.c_str())).get<std::vector<std::string>>()
+                             : ApYaml::TagsOfPlainCsv(csv);
+        });
+        const ApYaml::Export exported = ApYaml::Build(nlohmann::json::parse(ComboRando::EmbeddedApOptionsSchemaText()),
+                                                      settings.View(), apYamlSlot, COMBO_SHIP2SHIP_VERSION);
+        std::ofstream(apYamlFile, std::ios::trunc | std::ios::binary) << exported.yaml;
+        std::cout << "[comborando] AP YAML: " << exported.typedOptions << " typed options -> " << apYamlFile << "\n";
+        for (const std::string& note : exported.notes)
+            std::cout << "[comborando] not exported: " << note << "\n";
+        return 0;
+    };
+
+    if (!apYamlFile.empty())
+        return writeApYaml();
     if (!apTablesFile.empty())
         return writeApTables(apTablesFile);
     if (!apOptionsSchemaFile.empty())
