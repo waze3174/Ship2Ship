@@ -33,6 +33,7 @@ from ship2ship import layout, oracle, reach, relevance, seedout, tables  # noqa:
 
 pack_apworld = load_module("pack_apworld", SCRIPTS / "pack_apworld.py")
 update_tables = load_module("update_tables", SCRIPTS / "update_tables.py")
+make_yaml_template = load_module("make_yaml_template", SCRIPTS / "make_yaml_template.py")
 
 KNOWN = {"Key (OoT)": 1, "Mask (MM)": 2, "Blue Rupee (OoT)": 3, "Triforce Piece (OoT)": 4,
          "Piece of the Triforce (MM)": 5}
@@ -411,6 +412,17 @@ class PackagingTest(unittest.TestCase):
             self.assertEqual((manifest["game"], manifest["compatible_version"], manifest["version"]),
                              ("Ship2Ship", 7, 7))
             self.assertRegex(manifest["minimum_ap_version"], r"^\d+\.\d+\.\d+$")
+
+
+class YamlTemplateTest(unittest.TestCase):
+    def test_a_template_of_the_world_passes(self):
+        template = "\ufeffname: Player\ngame: Ship2Ship\n".encode("utf-8")
+        self.assertEqual(make_yaml_template.checked(template), template)
+
+    def test_an_empty_template_or_another_games_fails(self):
+        for template in (b"", b" \n", b"game: Other\n"):
+            with self.assertRaises(SystemExit, msg=template):
+                make_yaml_template.checked(template)
 
 
 if __name__ == "__main__":

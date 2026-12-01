@@ -94,18 +94,24 @@ class OotSettings(OptionDict):
     """Ocarina of Time's own randomizer settings, as the keys Ship2Ship's seed files store them
     (for example gRandoSettings.ShuffleCows: 1). Anything left out stays at the default.
 
-    Export them from the Ship2Ship menu. OoT No Logic is not supported."""
+    To fill this in, make a seed in Ship2Ship with the settings you want (Combo > Randomizer), open the seed file it
+    wrote in the game's Randomizer folder, and copy the entries you changed from its "oot" > "settings" block.
+    Values are whole numbers or text. OoT No Logic is not supported."""
     display_name = "Ocarina of Time Settings"
 
 
 class MmSettings(OptionDict):
-    """Majora's Mask's own randomizer settings, as the keys Ship2Ship's seed files store them. Anything left out stays
-    at the default."""
+    """Majora's Mask's own randomizer settings, as the keys Ship2Ship's seed files store them (for example
+    gRando.Options.RO_ACCESS_DUNGEONS: 1). Anything left out stays at the default.
+
+    Copy the entries you changed from the "mm" > "settings" block of a seed file made in Ship2Ship, as for the
+    Ocarina of Time settings. Values are whole numbers or text, so leave out entries whose value is a list."""
     display_name = "Majora's Mask Settings"
 
 
 class OotTricks(OptionSet):
-    """Ocarina of Time logic tricks to allow, by their stable names."""
+    """Ocarina of Time logic tricks to allow, by their stable names: the entries of the "oot" > "enabledTricks" list
+    of a seed file made in Ship2Ship with those tricks turned on."""
     display_name = "Ocarina of Time Tricks"
 
 

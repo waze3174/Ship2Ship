@@ -21,9 +21,12 @@ ship2ship_options:
 
 ## Your YAML
 
-Create a template from the Archipelago launcher ("Generate Template Options") and edit `Ship2Ship.yaml`. The
-cross-game choices are real options. Each game's own settings go in `oot_settings` and `mm_settings`, as the setting
-names Ship2Ship's seed files use. OoT No Logic is not supported, and neither is starting in Majora's Mask.
+Start from `Ship2Ship.yaml`, which every Ship2Ship release has (or create one from the Archipelago launcher's
+"Generate Template Options"), and edit it. The cross-game choices are real options. Each game's own settings go in `oot_settings` and `mm_settings`, as the setting
+names Ship2Ship's seed files use, and the allowed Ocarina of Time tricks in `oot_tricks`. To fill them in, make a seed in
+Ship2Ship with the settings you want (Combo > Randomizer), open the seed file it wrote in the game's `Randomizer`
+folder and copy the entries you changed from `oot` > `settings`, `mm` > `settings` and `oot` > `enabledTricks`. Leave out
+entries whose value is a list. OoT No Logic is not supported, and neither is starting in Majora's Mask.
 
 ## Generating
 

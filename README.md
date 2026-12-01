@@ -102,8 +102,8 @@ The file-select screen labels each slot with its mode: `S2S`, `COMBO`, `OOTR`, `
 Ship2Ship is an [Archipelago](https://archipelago.gg/) game: one slot plays both games, with the cross-game logic of the
 randomizer. Items other players find for you arrive in either game, and the checks you open are sent to the room.
 
-1. **Get the world.** Every release has `ship2ship.apworld`. Put it in the `custom_worlds` folder of your
-   Archipelago install. Generating needs Archipelago 0.6.9 or newer.
+1. **Get the world.** Every release has `ship2ship.apworld` and `Ship2Ship.yaml`, the player template. Put the apworld
+   in the `custom_worlds` folder of your Archipelago install. Generating needs Archipelago 0.6.9 or newer.
 2. **Tell Archipelago where Ship2Ship is.** Open Archipelago's `host.yaml` and set the path of `comborando`, which sits
    in the Ship2Ship folder next to the game libraries (on Linux, run the AppImage once with `--appimage-extract` and use
    the `comborando` in `squashfs-root/usr/bin`):
@@ -113,11 +113,13 @@ randomizer. Items other players find for you arrive in either game, and the chec
      comborando_path: C:/Ship2Ship/comborando.exe
    ```
 
-3. **Generate** as for any Archipelago game, with a `Ship2Ship.yaml` from "Generate Template Options". Generating
+3. **Generate** as for any Archipelago game, with the release's `Ship2Ship.yaml` (or one from "Generate Template
+   Options") filled in. Generating
    starts `comborando`, so it happens on a machine that has Ship2Ship, and takes a few minutes per Ship2Ship slot. No ROMs
    are needed to generate. The result can be hosted on archipelago.gg or run on your own server.
 4. **Load your slot's seed.** The output has `AP_<seed>_P<n>_<slot>.ship2ship.json`. In Ship2Ship, drop it on the window or
-   use Combo > Randomizer > Load seed file..., then start a new Randomizer file.
+   use Combo > Randomizer > Load seed file..., then start a new Randomizer file. On the file select, an Archipelago file
+   carries an "AP" badge in place of its mode label.
 5. **Connect.** Open Settings > Online > Archipelago, enter the server (`archipelago.gg:12345`, or `localhost:38281`),
    your slot name and the password if the room has one, and press Connect. The server and slot are saved with the file;
    the password is not.

@@ -258,12 +258,19 @@ jobs:
             ap-e2e/**/*.log
           if-no-files-found: ignore
 
-      # The apworld a release attaches: the zip Archipelago loads from custom_worlds.
-      - name: Upload the Ship2Ship apworld
+      # The player template a release attaches next to the apworld, written by Archipelago's own template generator
+      # from the apworld in the pinned core. A missing or empty template fails the step.
+      - name: Generate the Ship2Ship player template
+        run: python3 -I scripts/ap/make_yaml_template.py --ap-root archipelago-core --out ap-build/Ship2Ship.yaml
+
+      # The apworld a release attaches (the zip Archipelago loads from custom_worlds) and its player template.
+      - name: Upload the Ship2Ship apworld and template
         uses: actions/upload-artifact@v4
         with:
           name: Ship2Ship-apworld
-          path: ap-build/ship2ship.apworld
+          path: |
+            ap-build/ship2ship.apworld
+            ap-build/Ship2Ship.yaml
           if-no-files-found: error
 
       # Stages the runnable tree (binaries + assets + port o2rs; game archives oot.o2r / mm.o2r
