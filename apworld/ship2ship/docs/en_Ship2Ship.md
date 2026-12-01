@@ -19,8 +19,8 @@ Ship2Ship install or the generator pack on the machine that generates (playing d
 
 ## What is the goal?
 
-Defeat Ganon and Majora, or collect the required Triforce Pieces, as the `goal` option says. The slot always starts in
-Ocarina of Time.
+Defeat Ganon and Majora, or collect the required Triforce Pieces, as the `goal` option says. The `starting_game` option
+picks the game the file starts in: Ocarina of Time, Majora's Mask or random.
 
 ## What does an item from another world look like?
 

@@ -17,6 +17,19 @@ class Games(Choice):
     default = 0
 
 
+class StartingGame(Choice):
+    """Which game the slot's file starts in.
+
+    ocarina_of_time: the file starts in Hyrule, and Termina opens through the Lost Woods link or the Mask Shop.
+    majoras_mask: the file starts in South Clock Town; the logic and the item pool follow from that start.
+    random: one of the two, drawn from the multiworld's seed."""
+    display_name = "Starting Game"
+    option_ocarina_of_time = 0
+    option_majoras_mask = 1
+    option_random = 2
+    default = 0
+
+
 class Goal(Choice):
     """How the slot is won.
 
@@ -118,6 +131,7 @@ class OotTricks(OptionSet):
 @dataclass
 class Ship2ShipOptions(PerGameCommonOptions):
     games: Games
+    starting_game: StartingGame
     goal: Goal
     triforce_pieces_required: TriforcePiecesRequired
     triforce_pieces_total: TriforcePiecesTotal
@@ -136,7 +150,7 @@ class Ship2ShipOptions(PerGameCommonOptions):
 
 OPTION_GROUPS = [
     OptionGroup("Goal", [Goal, TriforcePiecesRequired, TriforcePiecesTotal]),
-    OptionGroup("Both Games", [Games, SharedItems, UnifiedInventory, FormLogicCredit, LostWoodsLink]),
+    OptionGroup("Both Games", [Games, StartingGame, SharedItems, UnifiedInventory, FormLogicCredit, LostWoodsLink]),
     OptionGroup("Entrances", [MmEntrances, CrossEntrances, CrossEntrancePercent]),
     OptionGroup("Game Settings", [OotSettings, MmSettings, OotTricks]),
 ]

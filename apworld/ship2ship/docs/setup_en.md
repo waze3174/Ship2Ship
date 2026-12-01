@@ -26,7 +26,8 @@ Start from `Ship2Ship.yaml`, which every Ship2Ship release has (or create one fr
 names Ship2Ship's seed files use, and the allowed Ocarina of Time tricks in `oot_tricks`. To fill them in, make a seed in
 Ship2Ship with the settings you want (Combo > Randomizer), open the seed file it wrote in the game's `Randomizer`
 folder and copy the entries you changed from `oot` > `settings`, `mm` > `settings` and `oot` > `enabledTricks`. Leave out
-entries whose value is a list. OoT No Logic is not supported, and neither is starting in Majora's Mask.
+entries whose value is a list. OoT No Logic is not supported. The `starting_game` option picks the game the file starts in: Ocarina of Time, Majora's Mask
+or random (drawn once per slot from the multiworld's seed).
 
 ## Generating
 
