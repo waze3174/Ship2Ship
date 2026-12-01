@@ -8,7 +8,6 @@ Generation against the real Archipelago and comborando is the CI's job (scripts/
 """
 import json
 import pathlib
-import random
 import re
 import sys
 import tempfile
@@ -369,24 +368,17 @@ class OpenSettingsTest(unittest.TestCase):
 
 
 class StartingGameTest(unittest.TestCase):
-    def test_a_fixed_choice_resolves_without_a_draw(self):
-        rng = random.Random(7)
-        before = rng.getstate()
-        self.assertEqual(oracle.resolve_starting_game("ocarina_of_time", rng), "OOT")
-        self.assertEqual(oracle.resolve_starting_game("majoras_mask", rng), "MM")
-        self.assertEqual(rng.getstate(), before)
+    def test_each_choice_maps_to_its_game(self):
+        self.assertEqual(oracle.starting_game_of("ocarina_of_time"), "OOT")
+        self.assertEqual(oracle.starting_game_of("majoras_mask"), "MM")
 
-    def test_random_takes_one_draw_and_a_seed_always_gives_the_same_game(self):
-        games = [oracle.resolve_starting_game("random", random.Random(seed)) for seed in range(40)]
-        self.assertEqual(set(games), {"OOT", "MM"})
-        self.assertEqual(games, [oracle.resolve_starting_game("random", random.Random(seed)) for seed in range(40)])
-
-    def test_the_option_names_match_the_resolver(self):
+    def test_the_option_names_match_the_resolver_and_leave_random_to_archipelago(self):
         source = (WORLD / "options.py").read_text(encoding="utf-8")
-        for key in ("option_ocarina_of_time = 0", "option_majoras_mask = 1", "option_random = 2"):
+        for key in ("option_ocarina_of_time = 0", "option_majoras_mask = 1"):
             self.assertIn(key, source)
+        # Archipelago's Choice adds "random" itself and refuses a class that defines it.
+        self.assertNotIn("option_random", source)
         self.assertEqual(oracle.CHOICE_MM, "majoras_mask")
-        self.assertEqual(oracle.CHOICE_RANDOM, "random")
 
     def test_an_oracle_that_opens_the_world_in_the_other_game_is_noticed(self):
         process = started_fake()

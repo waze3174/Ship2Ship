@@ -22,11 +22,10 @@ class StartingGame(Choice):
 
     ocarina_of_time: the file starts in Hyrule, and Termina opens through the Lost Woods link or the Mask Shop.
     majoras_mask: the file starts in South Clock Town; the logic and the item pool follow from that start.
-    random: one of the two, drawn from the multiworld's seed."""
+    random: one of the two, drawn by Archipelago from the multiworld's seed (every Choice option accepts it)."""
     display_name = "Starting Game"
     option_ocarina_of_time = 0
     option_majoras_mask = 1
-    option_random = 2
     default = 0
 
 

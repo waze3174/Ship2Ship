@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass, field
-from random import Random
 from typing import Any, Callable, Dict, FrozenSet, Mapping, Sequence, Tuple
 
 from .tables import CROSS_ENTRANCE_KEYS, MM, MM_ENTRANCE_KEYS, OOT
@@ -30,16 +29,13 @@ START_OOT = "OOT"
 START_MM = "MM"
 STARTING_GAMES = (START_OOT, START_MM)
 CHOICE_MM = "majoras_mask"
-CHOICE_RANDOM = "random"
 GOAL_BOSSES = "bosses"
 GOAL_TRIFORCE_HUNT = "triforceHunt"
 
 
-def resolve_starting_game(choice: str, rng: Random) -> str:
-    """The game the file starts in, from the starting_game option's key. Random takes one draw from `rng` and the
-    other choices take none, so a slot that does not ask for random keeps the same stream of draws."""
-    if choice == CHOICE_RANDOM:
-        return rng.choice(STARTING_GAMES)
+def starting_game_of(choice: str) -> str:
+    """The game the file starts in, from the starting_game option's key. "random" never reaches here: Archipelago
+    rolls it into one of the two options before the world sees it."""
     return START_MM if choice == CHOICE_MM else START_OOT
 
 

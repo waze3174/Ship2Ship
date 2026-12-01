@@ -13,7 +13,7 @@ from worlds.AutoWorld import LogicMixin, WebWorld, World
 from .host_settings import Ship2ShipSettings
 from .options import OPTION_GROUPS, Ship2ShipOptions
 from .oracle import (MASTER_SEED_BITS, PROTOCOL, OpenedWorld, OpenSettings, OracleError, OracleProcess,
-                     PoolEntry, ReachAnswer, is_won, parse_opened, resolve_starting_game,
+                     PoolEntry, ReachAnswer, is_won, parse_opened, starting_game_of,
                      starting_game_mismatch)
 from .layout import MAX_OPEN_ATTEMPTS, LayoutReport, assess_layout, pool_counts
 from .reach import ReachCache, count_pieces
@@ -199,7 +199,7 @@ class Ship2ShipWorld(World):
             oot_settings=dict(opts.oot_settings.value),
             mm_settings=dict(opts.mm_settings.value),
             oot_tricks=frozenset(opts.oot_tricks.value),
-            starting_game=resolve_starting_game(opts.starting_game.current_key, self.random),
+            starting_game=starting_game_of(opts.starting_game.current_key),
         )
 
     def _comborando_path(self) -> str:
