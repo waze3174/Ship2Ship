@@ -132,6 +132,26 @@ void TestTheCollectingHalfLeavesOtherPlayersItemsAlone() {
     CHECK(!ComboRelease::CollectedWithTheReleasedGame(false, true));
 }
 
+void TestAReleaseGivesOnlyWhatIsThisSlotsAndAlwaysMarksTheCheck() {
+    using ComboRelease::ReleaseGives;
+    // (placed trap, foreign sentinel, foreign trap, another player's item)
+    CHECK(ComboRelease::WhatAReleaseGives(false, false, false, false) ==
+          ReleaseGives::kThisGame); // an item of the game
+    CHECK(ComboRelease::WhatAReleaseGives(false, true, false, false) == ReleaseGives::kOtherGame); // the other game's
+    CHECK(ComboRelease::WhatAReleaseGives(true, false, false, false) == ReleaseGives::kNothing);   // this slot's trap
+    CHECK(ComboRelease::WhatAReleaseGives(false, true, true, false) ==
+          ReleaseGives::kNothing); // a trap of the other game
+    // An Archipelago seed: an Ocarina of Time location that holds another player's item, released by beating Ganon
+    // under Per game. The release marks the check obtained (the client then sends it, and that player gets the item)
+    // and gives this slot nothing; a trap among another player's items is theirs too.
+    CHECK(ComboRelease::WhatAReleaseGives(false, true, false, true) == ReleaseGives::kNothing);
+    CHECK(ComboRelease::WhatAReleaseGives(false, true, true, true) == ReleaseGives::kNothing);
+    Slot slot;
+    const Plan plan = slot.Kill(Mode::kPerGame, 0);
+    CHECK(plan.release[0]); // every remaining Ocarina of Time location is in the release, whatever it holds
+    CHECK(!plan.release[1]);
+}
+
 void TestTheMessagesCountChecks() {
     CHECK(ComboRelease::ReleasedCount(1) == "1 check");
     CHECK(ComboRelease::ReleasedCount(143) == "143 checks");
@@ -153,6 +173,7 @@ int main() {
     TestAOneGameSeedNeedsItsOwnBossOnly();
     TestTheModeChangedAfterBothBossesFellReleasesNothingUntilAKillIsReported();
     TestTheCollectingHalfLeavesOtherPlayersItemsAlone();
+    TestAReleaseGivesOnlyWhatIsThisSlotsAndAlwaysMarksTheCheck();
     TestTheMessagesCountChecks();
     if (ComboTest::gFailures != 0) {
         std::cerr << ComboTest::gFailures << " of " << ComboTest::gChecks << " checks failed\n";

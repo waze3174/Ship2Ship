@@ -60,22 +60,29 @@ void MarkCollected(RandoSaveCheck& check) {
     check.eligible = false;
 }
 
-// A check holding an Ocarina of Time item: the item goes to OoT's save like any pickup's, and to teammates. A trap is
-// never sent, and another player's item (Archipelago) has nothing to give: the collected check is what reports it.
-void ReleaseForeign(RandoCheckId rc) {
+// What releasing the check gives (ComboRelease::WhatAReleaseGives); `foreign` is set for a check holding the other
+// game's item or another player's, whose foreign-map entry says which.
+ComboRelease::ReleaseGives WhatReleasing(RandoCheckId rc, RandoItemId placed, const ComboRando::ForeignItem*& foreign) {
+    foreign = nullptr;
+    if (placed == RI_COMBO_FOREIGN) {
+        foreign = Rando::MiscBehavior::MM_LookupForeign(rc);
+        if (foreign == nullptr) {
+            SPDLOG_WARN("[ComboShip] release: MM foreign sentinel at '{}' has no foreign-map entry; dropping",
+                        Rando::StaticData::GetCheckDisplayName(rc));
+            return ComboRelease::ReleaseGives::kNothing;
+        }
+    }
+    return ComboRelease::WhatAReleaseGives(placed == RI_TRAP, placed == RI_COMBO_FOREIGN,
+                                           foreign != nullptr && foreign->trap, foreign != nullptr && foreign->ap);
+}
+
+// A check holding an Ocarina of Time item: the item goes to OoT's save like any pickup's, and to teammates.
+void ReleaseForeign(RandoCheckId rc, const ComboRando::ForeignItem& foreign) {
     const std::string& checkName = Rando::StaticData::GetCheckDisplayName(rc);
-    const ComboRando::ForeignItem* foreign = Rando::MiscBehavior::MM_LookupForeign(rc);
-    if (foreign == nullptr) {
-        SPDLOG_WARN("[ComboShip] release: MM foreign sentinel at '{}' has no foreign-map entry; dropping", checkName);
-        return;
-    }
-    if (foreign->trap || foreign->ap) {
-        return;
-    }
     if (gMMComboCrossDeliver != nullptr) {
-        gMMComboCrossDeliver(static_cast<int>(foreign->itemGame), foreign->itemName.c_str(), checkName.c_str());
+        gMMComboCrossDeliver(static_cast<int>(foreign.itemGame), foreign.itemName.c_str(), checkName.c_str());
     }
-    MMAnchor_BroadcastCrossItem(static_cast<int>(foreign->itemGame), foreign->itemName.c_str(), checkName.c_str());
+    MMAnchor_BroadcastCrossItem(static_cast<int>(foreign.itemGame), foreign.itemName.c_str(), checkName.c_str());
 }
 
 // An MM item: resolved against the save as it stands now (so progressive items come out in order), given, shared.
@@ -88,19 +95,23 @@ void ReleaseNative(RandoCheckId rc, RandoItemId placed) {
     Rando::MiscBehavior::BroadcastCheckObtainedIfFirst(rc, placed, false);
 }
 
-// The check is marked first, so nothing can queue it again. A trap is collected and never sprung.
+// The check is marked first, so nothing can queue it again, and whatever it holds, another player's item included. A
+// trap is collected and never sprung.
 void ReleaseCheck(RandoCheckId rc) {
     RandoSaveCheck& check = RANDO_SAVE_CHECKS[rc];
     const RandoItemId placed = check.randoItemId;
     MarkCollected(check);
-    if (placed == RI_TRAP) {
-        return;
+    const ComboRando::ForeignItem* foreign = nullptr;
+    switch (WhatReleasing(rc, placed, foreign)) {
+        case ComboRelease::ReleaseGives::kNothing:
+            return;
+        case ComboRelease::ReleaseGives::kThisGame:
+            ReleaseNative(rc, placed);
+            return;
+        case ComboRelease::ReleaseGives::kOtherGame:
+            ReleaseForeign(rc, *foreign);
+            return;
     }
-    if (placed == RI_COMBO_FOREIGN) {
-        ReleaseForeign(rc);
-        return;
-    }
-    ReleaseNative(rc, placed);
 }
 
 // The checks `wanted` picks.
@@ -135,15 +146,8 @@ template <class Wanted> int ReleaseWhere(Wanted wanted) {
 
 // Whether releasing the check hands the player an item: not a trap, and not another player's item (Archipelago).
 bool GivesItem(RandoCheckId rc) {
-    const RandoItemId placed = RANDO_SAVE_CHECKS[rc].randoItemId;
-    if (placed == RI_TRAP) {
-        return false;
-    }
-    if (placed != RI_COMBO_FOREIGN) {
-        return true;
-    }
-    const ComboRando::ForeignItem* foreign = Rando::MiscBehavior::MM_LookupForeign(rc);
-    return foreign != nullptr && !foreign->trap && !foreign->ap;
+    const ComboRando::ForeignItem* foreign = nullptr;
+    return WhatReleasing(rc, RANDO_SAVE_CHECKS[rc].randoItemId, foreign) != ComboRelease::ReleaseGives::kNothing;
 }
 
 } // namespace

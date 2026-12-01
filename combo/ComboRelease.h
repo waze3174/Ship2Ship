@@ -62,6 +62,23 @@ inline constexpr const char* kReleasedContainerKey = "released";
 inline constexpr const char* kOotName = "Ocarina of Time";
 inline constexpr const char* kMmName = "Majora's Mask";
 
+// What releasing one check hands the player. Every remaining check is marked obtained whatever it holds, another
+// player's item included (in an Archipelago file the mark is what sends the check, and the other player gets the item:
+// that is what a release is), so this is only about the item itself. A trap of this slot's own is never sprung and
+// never sent on; an item of this slot's own game is given; one of the other game is delivered there; another player's
+// item (Archipelago) is theirs, and a trap among them stays theirs too.
+enum class ReleaseGives { kNothing, kThisGame, kOtherGame };
+
+inline ReleaseGives WhatAReleaseGives(bool placedTrap, bool foreignSentinel, bool foreignTrap, bool otherPlayersItem) {
+    if (placedTrap) {
+        return ReleaseGives::kNothing;
+    }
+    if (!foreignSentinel) {
+        return ReleaseGives::kThisGame;
+    }
+    return foreignTrap || otherPlayersItem ? ReleaseGives::kNothing : ReleaseGives::kOtherGame;
+}
+
 // Whether the collecting half of a release takes a check of the other game: it holds the released game's item (the
 // foreign sentinel) and the item is this slot's own. In an Archipelago seed another player's item is the same sentinel,
 // and is not the released game's to send.

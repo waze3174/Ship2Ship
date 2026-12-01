@@ -147,22 +147,31 @@ bool SpendWorldPickup(RandomizerCheck rc) {
     }
 }
 
-// A check holding a Majora's Mask item: the item goes to MM's save like any pickup's, and to teammates. A trap is never
-// sent, and another player's item (Archipelago) has nothing to give: the collected check is what reports it.
-void ReleaseForeign(RandomizerCheck rc) {
+// What releasing the check gives (ComboRelease::WhatAReleaseGives); `foreign` is set for a check holding the other
+// game's item or another player's, whose foreign-map entry says which.
+ComboRelease::ReleaseGives WhatReleasing(RandomizerCheck rc, RandomizerGet placed,
+                                         const ComboRando::ForeignItem*& foreign) {
+    foreign = nullptr;
+    if (placed == RG_COMBO_FOREIGN) {
+        const std::string& checkName = Rando::StaticData::GetLocation(rc)->GetName();
+        foreign = OOT_LookupForeign(gSaveContext.fileNum, checkName);
+        if (foreign == nullptr) {
+            SPDLOG_WARN("[ComboShip] release: OOT foreign sentinel at '{}' has no foreign-map entry; dropping",
+                        checkName);
+            return ComboRelease::ReleaseGives::kNothing;
+        }
+    }
+    return ComboRelease::WhatAReleaseGives(placed == RG_ICE_TRAP, placed == RG_COMBO_FOREIGN,
+                                           foreign != nullptr && foreign->trap, foreign != nullptr && foreign->ap);
+}
+
+// A check holding a Majora's Mask item: the item goes to MM's save like any pickup's, and to teammates.
+void ReleaseForeign(RandomizerCheck rc, const ComboRando::ForeignItem& foreign) {
     const std::string& checkName = Rando::StaticData::GetLocation(rc)->GetName();
-    const ComboRando::ForeignItem* foreign = OOT_LookupForeign(gSaveContext.fileNum, checkName);
-    if (foreign == nullptr) {
-        SPDLOG_WARN("[ComboShip] release: OOT foreign sentinel at '{}' has no foreign-map entry; dropping", checkName);
-        return;
-    }
-    if (foreign->trap || foreign->ap) {
-        return;
-    }
     if (gComboCrossDeliver != nullptr) {
-        gComboCrossDeliver(static_cast<int>(foreign->itemGame), foreign->itemName.c_str(), checkName.c_str());
+        gComboCrossDeliver(static_cast<int>(foreign.itemGame), foreign.itemName.c_str(), checkName.c_str());
     }
-    Anchor_BroadcastCrossItem(static_cast<int>(foreign->itemGame), foreign->itemName.c_str(), checkName.c_str());
+    Anchor_BroadcastCrossItem(static_cast<int>(foreign.itemGame), foreign.itemName.c_str(), checkName.c_str());
 }
 
 // An OOT item: resolved against the save as it stands now (so progressive items come out in order), given, shared.
@@ -175,14 +184,17 @@ void ReleaseNative(RandomizerCheck rc) {
 }
 
 void GiveCheckItem(RandomizerCheck rc, RandomizerGet placed) {
-    if (placed == RG_ICE_TRAP) {
-        return;
+    const ComboRando::ForeignItem* foreign = nullptr;
+    switch (WhatReleasing(rc, placed, foreign)) {
+        case ComboRelease::ReleaseGives::kNothing:
+            return;
+        case ComboRelease::ReleaseGives::kThisGame:
+            ReleaseNative(rc);
+            return;
+        case ComboRelease::ReleaseGives::kOtherGame:
+            ReleaseForeign(rc, *foreign);
+            return;
     }
-    if (placed == RG_COMBO_FOREIGN) {
-        ReleaseForeign(rc);
-        return;
-    }
-    ReleaseNative(rc);
 }
 
 // Collected the way the tracker marks a pickup (CheckTracker::SetCheckCollected): a row the player had skipped is no
@@ -250,16 +262,9 @@ template <class Wanted> std::vector<RandomizerCheck> ReleaseWhere(Wanted wanted)
 
 // Whether releasing the check hands the player an item: not a trap, and not another player's item (Archipelago).
 bool GivesItem(RandomizerCheck rc) {
-    const RandomizerGet placed = Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet();
-    if (placed == RG_ICE_TRAP) {
-        return false;
-    }
-    if (placed != RG_COMBO_FOREIGN) {
-        return true;
-    }
-    const ComboRando::ForeignItem* foreign =
-        OOT_LookupForeign(gSaveContext.fileNum, Rando::StaticData::GetLocation(rc)->GetName());
-    return foreign != nullptr && !foreign->trap && !foreign->ap;
+    const ComboRando::ForeignItem* foreign = nullptr;
+    return WhatReleasing(rc, Rando::Context::GetInstance()->GetItemLocation(rc)->GetPlacedRandomizerGet(), foreign) !=
+           ComboRelease::ReleaseGives::kNothing;
 }
 
 // A row the tracker shows and counts without it being a check to release, such as a shop's unshuffled slots under

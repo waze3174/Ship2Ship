@@ -3119,7 +3119,10 @@ checks, so no check anywhere holds an item of a finished game and both trackers 
 **Archipelago (owner, 2026-12-01: it is a setting, not our call).** The setting works in Archipelago files like any other.
 The client reports every obtained check (`ObtainedLocations`), and a release marks them obtained, so the checks of the
 released game are sent to the server and other players get their items; the room's own release rules are not ours to
-second-guess. One thing is different there: the collecting half takes the other game's checks by the foreign-item
+second-guess. Per game releases every remaining location of the game, whatever it holds: this slot's own items, this slot's
+items of the other game, and other players' items, which only get marked (`ComboRelease::WhatAReleaseGives`, shared by both
+games and unit-tested): a trap of this slot's own is skipped, another player's is theirs and is sent like their other items.
+One thing is different there: the collecting half takes the other game's checks by the foreign-item
 sentinel, which in an Archipelago seed is also what another player's item is. It now leaves those alone
 (`ComboRelease::CollectedWithTheReleasedGame`, with `HoldsOtherPlayersItem` in each game), so beating Majora per game does
 not send the Ocarina of Time checks that hold another player's items; only this slot's own Majora's Mask items there are
