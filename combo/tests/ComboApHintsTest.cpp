@@ -178,35 +178,18 @@ void TestAlwaysHintNamesTheOtherPlayersItem() {
     CHECK(!AnyContains(messages, "Blue Rupee"));
 }
 
-// An area holding another player's advancement item is not foolish, though nothing of this slot's there is required;
-// an area with only this slot's unneeded items still is.
-void TestAreaWithAnotherPlayersProgressionIsNotFoolish() {
-    const json others = json::array({ Other("oot", "Lake Gift", "Player2", "Hookshot (MM)", true) });
-    const ApHintWorld ap = WorldWith(others);
-    const json placements = { { "Lake Chest", "Boomerang" },
-                              { "Lake Gift", "Blue Rupee" },
-                              { "Desert Chest", "Boomerang" } };
+// A normal seed hints the areas whose items are all unneeded as foolish; a slot does not, because an item of its own
+// that is unneeded may be so only because an item from another world could do its job.
+void TestFoolishHintsAreLeftOutOfASlot() {
+    const json placements = { { "Lake Chest", "Boomerang" }, { "Desert Chest", "Boomerang" } };
     RequirednessResult requiredness;
     requiredness.requiredByCheck = { { "oot:Lake Chest", false }, { "oot:Desert Chest", false } };
     requiredness.areaHasRequired = { { "oot:Lake Hylia", false }, { "oot:Desert Colossus", false } };
-    const std::vector<std::string> messages =
-        OotMessages(Hints(OotHintDump(kVeryStrongDistribution), placements, requiredness, &ap));
-    CHECK(AnyContains(messages, "plundering Desert Colossus is foolish"));
-    CHECK(!AnyContains(messages, "plundering Lake Hylia is foolish"));
-}
-
-// Without the other player's item the same lake is foolish: it is that item, and only that, that clears it.
-void TestTheSameAreaIsFoolishWithoutIt() {
     const ApHintWorld ap = WorldWith(json::array());
-    const json placements = { { "Lake Chest", "Boomerang" },
-                              { "Lake Gift", "Blue Rupee" },
-                              { "Desert Chest", "Boomerang" } };
-    RequirednessResult requiredness;
-    requiredness.requiredByCheck = { { "oot:Lake Chest", false }, { "oot:Desert Chest", false } };
-    requiredness.areaHasRequired = { { "oot:Lake Hylia", false }, { "oot:Desert Colossus", false } };
-    const std::vector<std::string> messages =
-        OotMessages(Hints(OotHintDump(kVeryStrongDistribution), placements, requiredness, &ap));
-    CHECK(AnyContains(messages, "plundering Lake Hylia is foolish"));
+    CHECK(AnyContains(OotMessages(Hints(OotHintDump(kVeryStrongDistribution), placements, requiredness, nullptr)),
+                      "is foolish"));
+    CHECK(!AnyContains(OotMessages(Hints(OotHintDump(kVeryStrongDistribution), placements, requiredness, &ap)),
+                       "is foolish"));
 }
 
 // A required item of this slot makes its area Way of the Hero.
@@ -348,8 +331,7 @@ int main() {
     TestAnotherPlayersItemIsHintedWithItsOwner();
     TestAnotherPlayersFillerIsNotHinted();
     TestAlwaysHintNamesTheOtherPlayersItem();
-    TestAreaWithAnotherPlayersProgressionIsNotFoolish();
-    TestTheSameAreaIsFoolishWithoutIt();
+    TestFoolishHintsAreLeftOutOfASlot();
     TestRequiredItemMakesItsAreaWayOfTheHero();
     TestItemsInOtherWorldsAreNamedAsSuch();
     TestHintsAreDeterministicAndMatchANormalSeedWithoutOthers();

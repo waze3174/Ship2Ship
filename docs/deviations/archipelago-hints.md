@@ -30,29 +30,28 @@ again. In a slot the walk cannot be run as it is: items of this slot sit in othe
   slot that no check of this world holds** (`ItemsOutsideWorld`, the pare-down's `startItems`). An item it then calls
   required is required whatever else arrives, so these hints never lie. They name fewer areas than a normal seed's,
   because an item whose job another item could do is not required.
-- **Foolish:** an area is foolish when it holds no required item and no major item, as in a normal seed, and now also no
-  advancement item of another player. An area is never called foolish for holding something another player needs.
-  The test is unchanged for this slot's own non-major advancement items: one that is only unneeded because an item from
-  another world could do its job still counts as unneeded.
+- **Foolish: left out.** Calling an area foolish says that nothing in it is needed. For an item of this slot the walk can
+  only say "not needed even with every outside item in hand", and an item can pass that test only because an item from
+  another world could do its job (three of five dungeon rewards for the bridge, any 50 Gold Skulltula tokens), which may
+  not arrive until this item has been found. So a slot has no Foolish hints, and the stones carry the other kinds.
 - **If the walk still cannot win** even with every outside item (`RequirednessResult::baselineWon` is false), the Way of
-  the Hero, Foolish and named-item hints are left out and the stones are filled with the other kinds. `comborando`
+  the Hero and named-item hints are left out too and the stones are filled with the other kinds. `comborando`
   says so on stderr.
 
 ## Left as it was
 
 - A slot's own items in other worlds are never located (no "your Hookshot is in Player2's Water Temple"): the seed has no
   record of it. Archipelago's own `!hint` does that, and shows in the console and the hint tracker.
-- The requiredness of items for **other** players' goals is not computed; an area with another player's advancement
-  item is not foolish, and that is all the seed says about it.
+- The requiredness of items for **other** players' goals is not computed: another player's item is hinted for what it
+  is and who owns it, never as required.
 - A slot's start inventory counts as an item in another world, so a hint about an item that was given at the start says
   "another world".
 
 ## What is tested
 
 - `combo/tests/ComboApHintsTest.cpp` (`comboApHintsTest`, run by CI): another player's item is hinted with its owner and
-  its junk stand-in never is; filler is not hinted; an always-hint check names the other player's item; an area with
-  another player's progression is not foolish and the same area without it is; a required item makes its area Way of
-  the Hero; items in other worlds are named; the same seed gives the same hints, and a slot with nothing of another
+  its junk stand-in never is; filler is not hinted; an always-hint check names the other player's item; a normal seed
+  hints foolish areas and a slot does not; a required item makes its area Way of the Hero; items in other worlds are named; the same seed gives the same hints, and a slot with nothing of another
   player's gives a normal seed's hints; the pare-down is optimistic about outside items and reports a lost baseline;
   `ItemsOutsideWorld`.
 - `scripts/ap/ap_generate.py` checks every generated slot for both games' hints and for another player's advancement

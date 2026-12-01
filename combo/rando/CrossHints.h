@@ -217,7 +217,7 @@ inline ApHintWorld MakeApHintWorld(const nlohmann::json& others, const StartItem
 // games (ComboGames.h): a solo seed only hints the played game's checks.
 // ap (Archipelago, null otherwise): the other players' items and this slot's items that went elsewhere. pareDown must
 // then be optimistic about those (PareDownPlaythrough's startItems), so a WotH area is one that is required whatever
-// else arrives; an area holding another player's advancement item is never foolish.
+// else arrives. An Archipelago slot has no Foolish hints.
 inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJson, const std::string& sohHintDumpJson,
                                const std::string& mmDumpJson, const nlohmann::json& foreignArray,
                                const std::string& spoilerJson, const RequirednessResult& pareDown,
@@ -463,8 +463,8 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
             areaHasMajor.insert(c.areaKey);
         candidates.push_back(std::move(c));
     }
-    // Another player's advancement item is a major item of its area, so that area is never barren. It is never
-    // required for this slot's own goal either: nothing here can say what it unlocks elsewhere.
+    // Another player's advancement item is a candidate like any other, but never a required one for this slot's own
+    // goal: nothing here can say what it unlocks elsewhere.
     if (ap) {
         for (const auto& other : ap->others) {
             if (!other.value("advancement", false))
@@ -478,8 +478,6 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
             c.itemGame = checkGame;
             c.itemKey = other.value("item", std::string());
             c.itemHint = otherItemHint.at(game + ":" + c.checkName);
-            if (!c.areaKey.empty())
-                areaHasMajor.insert(c.areaKey);
             candidates.push_back(std::move(c));
         }
     }
@@ -492,6 +490,8 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
     for (auto& c : candidates)
         if (c.hintable && c.required && !c.areaKey.empty())
             areaHasHintableRequired.insert(c.areaKey);
+    // A slot has no Foolish hints: an item of its own that the walk calls unneeded may be unneeded only because an item
+    // from another world could do its job, and nothing here says when that item arrives.
     std::vector<std::string> requiredAreas, foolishAreas;
     for (auto& entry : pareDown.areaHasRequired) {
         const std::string& key = entry.first;
@@ -499,7 +499,7 @@ inline nlohmann::json Generate(uint32_t masterSeed, const std::string& sohDumpJs
             continue;
         if (areaHasHintableRequired.count(key))
             requiredAreas.push_back(key);
-        else if (!areaHasMajor.count(key)) // barren only if no WotH AND no major item (native parity)
+        else if (!ap && !areaHasMajor.count(key)) // barren only if no WotH AND no major item (native parity)
             foolishAreas.push_back(key);
     }
     // Stable order (unordered_map iteration feeds the RNG picks) — sort so determinism never
