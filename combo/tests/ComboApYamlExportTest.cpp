@@ -380,7 +380,8 @@ int ExportConfig(const std::string& configPath, const std::string& slot, const s
         return 2;
     }
     const ConfigSettings file(config, TagsOfPlainCsv);
-    std::ofstream(outPath, std::ios::trunc | std::ios::binary) << Build(Schema(), file.View(), slot, COMBO_SHIP2SHIP_VERSION).yaml;
+    std::ofstream(outPath, std::ios::trunc | std::ios::binary)
+        << Build(Schema(), file.View(), slot, COMBO_SHIP2SHIP_VERSION).yaml;
     return 0;
 }
 
