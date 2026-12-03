@@ -56,7 +56,8 @@ The file-select screen labels each slot with its mode: `S2S`, `COMBO`, `OOTR`, `
   - transformations in a plain Ocarina of Time save
   - a **Lost Woods link**: a wrong turn in Hyrule's Lost Woods leads into Termina's, and the Clock Tower leads
     back
-  - **boss release**: beating Ganon or Majora hands you the rest of that game's checks
+  - **boss release** (Off, Per game or Both bosses): beating Ganon or Majora hands you the rest of that game's
+    checks, or beating both hands you every check; works in Archipelago too
 
 **From the ports**
 - Each port's own enhancements, cheats and cosmetics, in one combined menu with five tabs: Settings, Both games (the
