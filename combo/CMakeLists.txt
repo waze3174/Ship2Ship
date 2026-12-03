@@ -255,6 +255,8 @@ target_link_libraries(comboApClientHarness PRIVATE ship2ship_apclient)
 add_executable(comboApYamlExportTest EXCLUDE_FROM_ALL tests/ComboApYamlExportTest.cpp)
 target_include_directories(comboApYamlExportTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(comboApYamlExportTest PRIVATE nlohmann_json::nlohmann_json combo_ap_options_schema_data)
+# --export writes what the game's Export button would, so it takes the game's version.
+target_compile_definitions(comboApYamlExportTest PRIVATE COMBO_SHIP2SHIP_VERSION="${SHIP2SHIP_VERSION}")
 
 # Unit tests for the release-on-boss-kill setting's rules (ComboRelease.h): which games a kill releases per mode, across a
 # reload, and what the collecting half leaves alone in an Archipelago seed. Header code, no game DLL. Build with
