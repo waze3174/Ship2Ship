@@ -100,7 +100,7 @@ void TestAnUntouchedMenuExportsTheDefaultsAndNoTypedOptions() {
     CHECK(exported.notes.empty());
     CHECK(exported.yaml.find("name: \"Waze-S2S\"\n") != std::string::npos);
     CHECK(exported.yaml.find("game: Ship2Ship\n") != std::string::npos);
-    CHECK(exported.yaml.find("requires:\n  version: 0.6.9\n  game:\n    Ship2Ship: 0.3.1\n") != std::string::npos);
+    CHECK(exported.yaml.find("requires:\n  version: 0.6.8\n  game:\n    Ship2Ship: 0.3.1\n") != std::string::npos);
     CHECK(HasLine(exported, "goal: bosses"));
     CHECK(HasLine(exported, "games: both"));
     CHECK(HasLine(exported, "starting_game: ocarina_of_time"));

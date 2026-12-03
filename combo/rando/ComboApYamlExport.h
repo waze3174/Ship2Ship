@@ -34,7 +34,7 @@
 namespace ComboRando::ApYaml {
 
 inline constexpr const char* kGameName = "Ship2Ship";
-inline constexpr const char* kMinArchipelagoVersion = "0.6.9";
+inline constexpr const char* kMinArchipelagoVersion = "0.6.8";
 inline constexpr size_t kSlotNameMaxChars = 16;
 inline constexpr int kMaxTriforcePieces = 100; // the apworld's MAX_TRIFORCE_PIECES (kMaxComboTriforcePieces)
 

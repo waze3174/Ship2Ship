@@ -30,7 +30,7 @@ on:
 env:
   # The Archipelago core the apworld is generated against. Move it on purpose: a new core can change generation.
   AP_CORE_REPO: ArchipelagoMW/Archipelago
-  AP_CORE_REF: 2c64ef42af2389280d06ad2058e5b4c73d44f981
+  AP_CORE_REF: 54803be064fc7e80c4628777ed0b46a9390f255f  # the 0.6.8 release; pin releases only, never main
 
 jobs:
   build:

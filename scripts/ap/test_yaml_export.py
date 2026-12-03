@@ -142,7 +142,7 @@ class ExportTest(unittest.TestCase):
     def test_the_file_is_a_player_file_for_this_apworld(self):
         self.assertEqual(self.document["name"], SLOT_NAME)
         self.assertEqual(self.document["game"], "Ship2Ship")
-        self.assertEqual(self.document["requires"]["version"], "0.6.9")
+        self.assertEqual(self.document["requires"]["version"], "0.6.8")
         self.assertEqual(str(self.document["requires"]["game"]["Ship2Ship"]), SHIP2SHIP_VERSION)
         manifest = json.loads((SCRIPTS.parent.parent / "apworld" / "ship2ship" / "archipelago.json")
                               .read_text(encoding="utf-8"))

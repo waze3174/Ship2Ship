@@ -103,7 +103,7 @@ Ship2Ship is an [Archipelago](https://archipelago.gg/) game: one slot plays both
 randomizer. Items other players find for you arrive in either game, and the checks you open are sent to the room.
 
 1. **Get the world.** Every release has `ship2ship.apworld` and `Ship2Ship.yaml`, the player template. Put the apworld
-   in the `custom_worlds` folder of your Archipelago install. Generating needs Archipelago 0.6.9 or newer.
+   in the `custom_worlds` folder of your Archipelago install. Generating needs Archipelago 0.6.8 or newer.
 2. **That is all generating needs.** The apworld (about 80 MB) carries Ship2Ship's generator, `comborando`, with the game
    libraries it loads, for Windows (x86_64), Linux (x86_64) and macOS (Apple silicon). The first generation extracts
    the set for your system into `ship2ship_cache` in the Archipelago folder and runs it from there. You need no Ship2Ship

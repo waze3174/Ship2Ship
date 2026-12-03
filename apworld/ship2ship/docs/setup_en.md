@@ -2,7 +2,7 @@
 
 ## What you need to generate
 
-- Archipelago 0.6.9 or newer, from source or installed.
+- Archipelago 0.6.8 or newer, from source or installed.
 - `ship2ship.apworld`, which every Ship2Ship release has, in the `custom_worlds` folder (or `worlds` for a source
   checkout). That is all: no Ship2Ship install, no `host.yaml` change and no ROMs.
 
