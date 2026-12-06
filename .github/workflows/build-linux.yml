@@ -181,6 +181,12 @@ jobs:
           cmake --build build-cmake --target comboLauncherLogTest -j 4
           ./build-cmake/combo/comboLauncherLogTest
 
+      # An OoT save written during a scene's own cutscene (OoT's ending) loads with no cutscene: pure header code.
+      - name: Save cutscene unit tests (comboSaveCutsceneTest)
+        run: |
+          cmake --build build-cmake --target comboSaveCutsceneTest -j 4
+          ./build-cmake/combo/comboSaveCutsceneTest
+
       # wss:// to archipelago.gg (libssl-dev's static OpenSSL, the host's CA bundle and the bundled cacert.pem): a handshake
       # with full verification that must pass, and must be refused for another host name. Skipped with a warning when the
       # runner has no network. The AppImage runs the same probe below.

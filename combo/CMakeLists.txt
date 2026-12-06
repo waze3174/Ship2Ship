@@ -296,6 +296,11 @@ target_link_libraries(comboSharedHealthTest PRIVATE nlohmann_json::nlohmann_json
 add_executable(comboLauncherLogTest EXCLUDE_FROM_ALL tests/ComboLauncherLogTest.cpp)
 target_include_directories(comboLauncherLogTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
+# Unit tests for loading an OoT save written during a scene's own cutscene (rando/ComboSaveCutscene.h): header code, no
+# game DLL. Build with `cmake --build <dir> --target comboSaveCutsceneTest`, then run the exe.
+add_executable(comboSaveCutsceneTest EXCLUDE_FROM_ALL tests/ComboSaveCutsceneTest.cpp)
+target_include_directories(comboSaveCutsceneTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
 # Windows-specific settings
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     # Icon + version info for Ship2Ship.exe; the version is SHIP2SHIP_VERSION padded to 4 parts.
