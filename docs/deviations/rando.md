@@ -3148,8 +3148,14 @@ releases nothing.
 - OoT: the check is set `RCSHOW_COLLECTED`, then its item is resolved right then (`Context::GetFinalGIEntry`, so
   progressive items come out in order against the live save) and given by `Combo_GiveResolvedOOT`, the save-direct give
   that cross-game grants and Anchor use (`OTRGlobals.cpp`, no longer `static`).
-- MM: the check is marked `obtained`, `cycleObtained`, not `eligible`; the item is resolved with `Rando::ConvertItem`
-  and `CurrentJunkItem` and given by `Combo_MM_GiveDormantResolved`, the same save-direct give.
+- MM: the item is resolved with `Rando::ConvertItem` and `CurrentJunkItem` while the check is still unobtained, as
+  `CheckQueue` resolves a pickup's; then the check is marked `obtained`, `cycleObtained`, not `eligible`; then the item
+  is given by `Combo_MM_GiveDormantResolved`, the same save-direct give. The order is `ComboRelease::ReleaseOneCheck`
+  (unit-tested by `comboReleaseTest`). Up to Ship2Ship 0.3.2 the check was marked first, and `IsItemObtainable` reads
+  the item of an obtained check as already given, so every heart piece, heart container, small key, stray fairy (not
+  Clock Town's), Swamp or Ocean token, bottle, Saria's Song, Triforce piece and progressive item (sword, bow, bomb bag,
+  wallet, magic, lullaby, clock) that a release or an Archipelago catch-up gave from an MM check came out as junk.
+  OoT's resolution reads only the item's obtainability, not the check's, so its order was never a problem.
 - An item of the other game (OoT's `RG_COMBO_FOREIGN`, MM's `RI_COMBO_FOREIGN`) goes through the existing foreign-check
   path without its toast: `gComboCrossDeliver` / `gMMComboCrossDeliver` (the launcher's `DeliverCrossItem`, which
   handles shared vitals and de-duplicates by check name) and the Anchor cross-item broadcast.

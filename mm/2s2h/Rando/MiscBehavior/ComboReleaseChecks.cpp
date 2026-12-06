@@ -86,34 +86,26 @@ void ReleaseForeign(RandoCheckId rc, const ComboRando::ForeignItem& foreign) {
     MMAnchor_BroadcastCrossItem(static_cast<int>(foreign.itemGame), foreign.itemName.c_str(), checkName.c_str());
 }
 
-// An MM item: resolved against the save as it stands now (so progressive items come out in order), given, shared.
-void ReleaseNative(RandoCheckId rc, RandoItemId placed) {
-    RandoItemId item = Rando::ConvertItem(placed, rc);
-    if (item == RI_JUNK) {
-        item = Rando::CurrentJunkItem(rc);
-    }
+// An MM item, resolved as CheckQueue resolves a pickup's: against the save as it stands now (so progressive items come
+// out in order), while the check is still unobtained (ComboRelease::ReleaseOneCheck says why).
+RandoItemId ResolveNative(RandoCheckId rc, RandoItemId placed) {
+    const RandoItemId item = Rando::ConvertItem(placed, rc);
+    return item == RI_JUNK ? Rando::CurrentJunkItem(rc) : item;
+}
+
+void GiveNative(RandoCheckId rc, RandoItemId placed, RandoItemId item) {
     Combo_MM_GiveDormantResolved(item);
     Rando::MiscBehavior::BroadcastCheckObtainedIfFirst(rc, placed, false);
 }
 
-// The check is marked first, so nothing can queue it again, and whatever it holds, another player's item included. A
-// trap is collected and never sprung.
+// The check is marked whatever it holds, another player's item included. A trap is collected and never sprung.
 void ReleaseCheck(RandoCheckId rc) {
     RandoSaveCheck& check = RANDO_SAVE_CHECKS[rc];
     const RandoItemId placed = check.randoItemId;
-    MarkCollected(check);
     const ComboRando::ForeignItem* foreign = nullptr;
-    switch (WhatReleasing(rc, placed, foreign)) {
-        case ComboRelease::ReleaseGives::kSkip:
-        case ComboRelease::ReleaseGives::kMarkOnly:
-            return;
-        case ComboRelease::ReleaseGives::kThisGame:
-            ReleaseNative(rc, placed);
-            return;
-        case ComboRelease::ReleaseGives::kOtherGame:
-            ReleaseForeign(rc, *foreign);
-            return;
-    }
+    ComboRelease::ReleaseOneCheck(
+        WhatReleasing(rc, placed, foreign), [&] { return ResolveNative(rc, placed); }, [&] { MarkCollected(check); },
+        [&](RandoItemId item) { GiveNative(rc, placed, item); }, [&] { ReleaseForeign(rc, *foreign); });
 }
 
 // The checks `wanted` picks.

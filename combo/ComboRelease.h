@@ -87,6 +87,26 @@ inline bool ReleaseGivesAnItem(ReleaseGives gives) {
     return gives == ReleaseGives::kThisGame || gives == ReleaseGives::kOtherGame;
 }
 
+// Releases one check that a release or a catch-up took, in a pickup's order: an item of this game is worked out while
+// the check is still unobtained, then the check is marked (so nothing can queue it again), then the item is handed
+// over. A game reads the item of a check already obtained as one already given: MM's IsItemObtainable turns the heart
+// piece, container, small key, stray fairy, token, bottle, Saria's Song, Triforce piece or progressive item of an
+// obtained check into junk. Whatever it holds, the check ends marked. `resolve()` returns the item, `mark()` marks the
+// check, `give(item)` gives it, `deliver()` sends an item of the other game there.
+template <class Resolve, class Mark, class Give, class Deliver>
+void ReleaseOneCheck(ReleaseGives gives, Resolve resolve, Mark mark, Give give, Deliver deliver) {
+    if (gives != ReleaseGives::kThisGame) {
+        mark();
+        if (gives == ReleaseGives::kOtherGame) {
+            deliver();
+        }
+        return;
+    }
+    const auto item = resolve();
+    mark();
+    give(item);
+}
+
 // Whether the collecting half of a release takes a check of the other game: it holds the released game's item (the
 // foreign sentinel) and the item is this slot's own. In an Archipelago seed another player's item is the same sentinel,
 // and is not the released game's to send.

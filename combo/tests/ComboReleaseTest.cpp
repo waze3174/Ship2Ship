@@ -4,6 +4,7 @@
 // each mode, with the saved record of bosses beaten and games released that survives a reload. Build and run: `cmake
 // --build <dir> --target comboReleaseTest`, then run the exe; it exits 0 when every check passes.
 #include <string>
+#include <vector>
 
 #include "ComboRelease.h"
 #include "ComboTestCheck.h"
@@ -160,6 +161,78 @@ void TestAReleaseGivesOnlyWhatIsThisSlotsAndAlwaysMarksTheCheck() {
     CHECK(!plan.release[1]);
 }
 
+// A save that reads a check's item as MM's ConvertItem does: a heart piece at a check already obtained is one the
+// player has (IsItemObtainable), so it comes out as junk; a progressive sword comes out as the tier after the one held.
+struct FakeSave {
+    int swordTier = 0;
+    std::vector<std::string> given;
+    std::vector<std::string> delivered;
+};
+
+struct FakeCheck {
+    std::string placed;
+    bool obtained = false;
+};
+
+std::string Resolve(const FakeSave& save, const FakeCheck& check) {
+    if (check.placed == "Heart Piece") {
+        return check.obtained ? "Junk" : "Heart Piece";
+    }
+    if (check.placed == "Progressive Sword") {
+        return check.obtained ? "Junk" : "Sword " + std::to_string(save.swordTier + 1);
+    }
+    return check.placed;
+}
+
+void Release(FakeSave& save, FakeCheck& check, ComboRelease::ReleaseGives gives) {
+    ComboRelease::ReleaseOneCheck(
+        gives, [&] { return Resolve(save, check); }, [&] { check.obtained = true; },
+        [&](const std::string& item) {
+            save.given.push_back(item);
+            save.swordTier += item.rfind("Sword ", 0) == 0 ? 1 : 0;
+        },
+        [&] { save.delivered.push_back(check.placed); });
+}
+
+void TestAReleasedCheckGivesWhatPickingItUpWould() {
+    using ComboRelease::ReleaseGives;
+    // A released heart piece arrives as a heart piece, not as the junk an obtained check's heart piece reads as.
+    FakeSave save;
+    FakeCheck heartPiece{ "Heart Piece" };
+    Release(save, heartPiece, ReleaseGives::kThisGame);
+    CHECK(heartPiece.obtained);
+    CHECK(save.given == std::vector<std::string>{ "Heart Piece" });
+    // A release gives many in one go, each against the save as the ones before it left it.
+    FakeCheck first{ "Progressive Sword" };
+    FakeCheck second{ "Progressive Sword" };
+    Release(save, first, ReleaseGives::kThisGame);
+    Release(save, second, ReleaseGives::kThisGame);
+    CHECK((save.given == std::vector<std::string>{ "Heart Piece", "Sword 1", "Sword 2" }));
+    CHECK(first.obtained && second.obtained);
+    CHECK(save.delivered.empty());
+}
+
+void TestAReleasedCheckIsMarkedWhateverItHolds() {
+    using ComboRelease::ReleaseGives;
+    FakeSave save;
+    FakeCheck otherGame{ "Hookshot (OoT)" };
+    Release(save, otherGame, ReleaseGives::kOtherGame);
+    CHECK(otherGame.obtained);
+    CHECK(save.delivered == std::vector<std::string>{ "Hookshot (OoT)" });
+    // Another player's item and this slot's own trap: marked (the client sends the check), nothing given or sent.
+    FakeCheck othersItem{ "Someone's Sword" };
+    Release(save, othersItem, ReleaseGives::kMarkOnly);
+    FakeCheck trap{ "Trap" };
+    Release(save, trap, ReleaseGives::kMarkOnly);
+    // Another player's trap: a release never takes one (IsReleasable), but the catch-up hands over one the server
+    // already holds, and the save has to count it checked too.
+    FakeCheck othersTrap{ "Someone's Trap" };
+    Release(save, othersTrap, ReleaseGives::kSkip);
+    CHECK(othersItem.obtained && trap.obtained && othersTrap.obtained);
+    CHECK(save.given.empty());
+    CHECK(save.delivered.size() == 1);
+}
+
 void TestTheMessagesCountChecks() {
     CHECK(ComboRelease::ReleasedCount(1) == "1 check");
     CHECK(ComboRelease::ReleasedCount(143) == "143 checks");
@@ -182,6 +255,8 @@ int main() {
     TestTheModeChangedAfterBothBossesFellReleasesNothingUntilAKillIsReported();
     TestTheCollectingHalfLeavesOtherPlayersItemsAlone();
     TestAReleaseGivesOnlyWhatIsThisSlotsAndAlwaysMarksTheCheck();
+    TestAReleasedCheckGivesWhatPickingItUpWould();
+    TestAReleasedCheckIsMarkedWhateverItHolds();
     TestTheMessagesCountChecks();
     if (ComboTest::gFailures != 0) {
         std::cerr << ComboTest::gFailures << " of " << ComboTest::gChecks << " checks failed\n";
