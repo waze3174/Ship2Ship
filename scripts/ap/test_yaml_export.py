@@ -23,7 +23,7 @@ SCRIPTS = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 SLOT_NAME = "Waze-S2S"
-SHIP2SHIP_VERSION = "0.3.3"
+SHIP2SHIP_VERSION = "0.3.4"
 WORLD_PACKAGE = "ship2ship"
 GAME_KEYS = {"oot": "oot", "mm": "mm"}
 
