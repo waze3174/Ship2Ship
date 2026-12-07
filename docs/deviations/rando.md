@@ -3540,7 +3540,47 @@ Left as it is: a fourth day already saved after an earlier read-back loads on da
 Fourth Day glitch, and so would a save left in the crash outside its first entrance, if the crash's cutscene leaves
 Termina Field's entrance 12 before the fire wall (the scene data was not checked). The Song of Time ends such a day; by
 the code, so should the Clock Tower rooftop's five-minute moon crash timer, which starts on any day (not tried in game).
-A vanilla Majora's Mask or back-to-back save with Save on Moon Crash off also reads back its last write, which Ship2Ship
-moves off the cycle's start when it continues an owl statue save (`Combo_MMDropOwlSaveBlob`), on a reset with Autosave
-on, and on a return through the portal (a back-to-back save once Majora is beaten): a crash then goes back to that
-moment, not to the dawn of the first day. Reported for the owner to decide, not changed.
+
+## A vanilla MM save's moon crash goes back to the cycle's start (Ship2Ship, after 0.3.4)
+
+**Why:** with Save on Moon Crash off, Majora's Mask's moon crash reads back the save's last write
+(`Sram_ResetSaveFromMoonCrash`). MM itself writes that save only at a cycle's start, so the crash goes back to the dawn
+the cycle began at and its progress is lost. Ship2Ship also writes the live save over it
+(`SaveManager_SaveCurrentForCombo`): when it continues an owl statue save (`Combo_MMDropOwlSaveBlob`), on a reset with
+Autosave on, and on a return through the portal (a back-to-back save once Majora is beaten). A vanilla Majora's Mask or
+back-to-back save's crash then went back to that moment instead, and to the next crash soon after if it was late on the
+third day. The owner (2026-12-07) chose normal MM, following the setting: off goes back to the cycle's start, losing its
+progress; on keeps it (the end-of-cycle save), as before.
+
+**Vendored deviation:** `mm/2s2h/SaveManager/SaveManager.cpp` (`#ifdef COMBO_BUILD`). A vanilla save's section holds a
+cycle-start copy next to `newCycleSave`, in its shape: `comboCycleStartSave` (`{ "save": ... }`). Only a cycle start
+writes it: a new file (`SaveManager_WriteNewSave`) and MM's own write of its save (the flash seam's new-cycle page: the
+Song of Time, the moon crash with Save on Moon Crash on, the first arrival in Clock Town, the dawn after the ending). An
+owl save and Ship2Ship's live write keep it as it is, as every writer reads the section before it writes it back (the
+launcher's live-write view passes the key through). The migrations run on it as on `newCycleSave`. A randomizer save
+keeps none: its crash always writes the end-of-cycle save first and reads back its last write, so an item that arrived
+during the crash stays (see above).
+
+**Vendored deviation:** `mm/src/code/z_sram_NES.c` (`Sram_ResetSaveFromMoonCrash` and
+`Combo_StartCycleIfLoadCaughtInMoonCrash`, through `Combo_MMReadCycleStartSave` in `SaveManager.cpp`). The crash's
+read-back of a vanilla save reads the copy, and so does a vanilla save loaded on entering MM while left in the crash.
+With the setting on, the crash's own end-of-cycle save is the copy, so the setting keeps its effect. The copy is read
+only when it counts as many cycle resets (`threeDayResetCount`, which `Sram_SaveEndOfCycle` raises) as the live save:
+a save from before the copy existed, or one whose copy an older Ship2Ship's cycle start left behind, reads back its
+last write, as 0.3.4 did, until its next cycle start writes a current copy. The day-4 rule above still runs after
+either read. One line goes to the log: `[ComboShip] ...: the MM save goes back to the cycle's start`, or `no current MM
+cycle-start copy` when it falls back.
+
+The rules are `ComboMmSave_WriteUpdatesCycleStart` and `ComboMmSave_MoonCrashReadBack` in
+`combo/rando/ComboMoonCrashSave.h`; `comboMoonCrashSaveTest` covers them, old saves included.
+
+Left as it is:
+- A vanilla save's section is about twice the size (a save's JSON is about 360 KB), so its reads and writes take
+  longer. A randomizer save's are unchanged.
+- MM's own write also covers two save prompts that write the main save mid-cycle: the pause menu's with Pause Menu Save
+  off and the game over's. Neither looks reachable in play (the pause prompt opens only with Pause Menu Save on, which
+  writes an owl save instead). Either would be a cycle start for the crash, as it is in Majora's Mask itself.
+- The copy is the save only: the shared health and magic and the Bottle Shelf, which the container keeps beside it, do
+  not go back to the cycle's start (by the code; not tried in game).
+- `threeDayResetCount` stops at 999, so after that many cycles a copy left behind by an older Ship2Ship would pass for
+  the current one.

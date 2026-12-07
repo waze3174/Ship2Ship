@@ -40,6 +40,8 @@ const std::filesystem::path savesFolderPath(Ship::Context::GetPathRelativeToAppD
 #include "ComboSaveTiming.h"    // ComboShip: opt-in save timing log
 #include "rando/CrossForeign.h" // ComboShip: merged-save IO callback typedefs + GameId
 
+#include "rando/ComboMoonCrashSave.h" // ComboShip: the vanilla save's cycle-start copy
+
 // ComboShip: launcher-provided .combosav IO. When set, a main per-slot file{N}.json read/write routes
 // into the container's "mm" section; unset -> the vendored disk IO below. Both primitives funnel here.
 static ComboRando::FnComboReadSave gComboReadGameSave = nullptr;
@@ -64,6 +66,18 @@ void SaveManager_SetComboLiveWriteRead(ComboRando::FnComboReadSaveForLiveWrite r
 }
 // A/B switch: 1 makes the live save read its whole stored section again, so one build can time both reads.
 static constexpr const char* kComboDebugMmSaveFullRead = "gCombo.Debug.MmSaveFullRead";
+
+// ComboShip: a vanilla Majora's Mask save's cycle-start copy, next to newCycleSave and in its shape ({ "save": ... }):
+// the save as MM's own writes left it, which the moon crash reads back (rando/ComboMoonCrashSave.h).
+static constexpr const char* kComboCycleStartKey = "comboCycleStartSave";
+
+// Every writer of the slot's section passes its kind; only a cycle start stores the copy, and every other write keeps
+// the stored one as it is (each reads the section first, and a new file starts without one).
+static void SaveManager_ComboKeepCycleStart(nlohmann::json& j, const Save& save, ComboMmSaveWrite write) {
+    if (ComboMmSave_WriteUpdatesCycleStart(write, save.shipSaveInfo.saveType == SAVETYPE_RANDO)) {
+        j[kComboCycleStartKey]["save"] = save;
+    }
+}
 
 // ComboShip: classify a save filename. Returns the 1-based slot N for a "file{N}.json" (main or
 // backup), 0 otherwise; isBackup/isGlobal flag the non-main forms that stay on disk.
@@ -153,6 +167,12 @@ int SaveManager_MigrateSave(nlohmann::json& j) {
                     if (j.contains("owlSave")) {
                         migration(j["owlSave"]);
                     }
+#ifdef COMBO_BUILD
+                    // ComboShip: the cycle-start copy is a save like newCycleSave.
+                    if (j.contains(kComboCycleStartKey)) {
+                        migration(j[kComboCycleStartKey]);
+                    }
+#endif
                 }
             }
             version = j["version"] = version + 1;
@@ -313,6 +333,8 @@ static void SaveManager_WriteNewSave(int mmFileNum) {
     j["type"] = "2S2H_SAVE";
 #ifdef COMBO_BUILD
     gComboOwlBlobSlot = -1;
+    // A new file is the start of its first cycle (and a rebake drops the slot's old copy with the rest).
+    SaveManager_ComboKeepCycleStart(j, gSaveContext.save, COMBO_MM_WRITE_NEW_FILE);
 #endif
     SaveManager_WriteSaveFile(SaveManager_GetFileName(mmFileNum), j);
 }
@@ -397,6 +419,8 @@ static void SaveManager_WriteCurrentSave() {
 #endif
     j["newCycleSave"]["save"] = gSaveContext.save;
 #ifdef COMBO_BUILD
+    // Not a cycle start: a vanilla save's cycle-start copy stays the one the section holds.
+    SaveManager_ComboKeepCycleStart(j, gSaveContext.save, COMBO_MM_WRITE_LIVE);
     // ComboShip (#death-jingle-hang): this is the only save writer with no "don't persist while dead"
     // guard. Floor health in the SERIALIZED doc only — never touch live gSaveContext or the load path.
     bool comboDeadForSave = ((gPlayState != nullptr && gPlayState->gameOverCtx.state != GAMEOVER_INACTIVE) ||
@@ -517,6 +541,50 @@ extern "C" void Combo_MMDropOwlSaveBlob(void) try {
 // which would leave the descent flag pointing at a blob gSaveContext never came from.
 extern "C" COMBO_EXPORT void MM_InvalidateOwlBlobSlot(void) {
     gComboOwlBlobSlot = -1;
+}
+
+// ComboShip: the moon crash's read-back of a vanilla save, and a load left in the crash (z_sram_NES.c). Decides from
+// gSaveContext.save, the live save of the cycle the crash ends, so saveBuffer (a Save) may be &gSaveContext.save. 1 =
+// saveBuffer holds the slot's cycle-start copy; 0 = read the last write, as before (a randomizer save, a save with no
+// current copy, or a section that does not read).
+extern "C" s32 Combo_MMReadCycleStartSave(void* saveBuffer, const char* reader) try {
+    const bool randoSave = gSaveContext.save.shipSaveInfo.saveType == SAVETYPE_RANDO;
+    if (!ComboMmSave_KeepsCycleStart(randoSave) || gSaveContext.fileNum < 0 || gSaveContext.fileNum > 2) {
+        return 0;
+    }
+    nlohmann::json j;
+    if (SaveManager_ReadSaveFile(SaveManager_GetFileName(gSaveContext.fileNum + 1), j) != 0 ||
+        SaveManager_MigrateSave(j) != 0) {
+        return 0;
+    }
+    const auto copy = j.find(kComboCycleStartKey);
+    const bool hasCopy = (copy != j.end()) && copy->is_object() && copy->contains("save");
+    Save save = {};
+    if (hasCopy) {
+        save = copy->at("save").get<Save>();
+    }
+    const s32 liveResets = gSaveContext.save.saveInfo.playerData.threeDayResetCount;
+    const s32 copyResets = save.saveInfo.playerData.threeDayResetCount;
+    if (ComboMmSave_MoonCrashReadBack(randoSave, hasCopy, copyResets, liveResets) != COMBO_MM_READ_BACK_CYCLE_START) {
+        SPDLOG_INFO("[ComboShip] {}: no current MM cycle-start copy (copy {}, resets {} vs live {}); the last write "
+                    "is read back",
+                    reader, hasCopy, copyResets, liveResets);
+        return 0;
+    }
+    // Recompute the checksum, as SaveManager_SysFlashrom_ReadData does for the save it reads.
+    save.saveInfo.checksum = 0;
+    save.saveInfo.checksum = Sram_CalcChecksum(&save, sizeof(Save));
+    memcpy(saveBuffer, &save, sizeof(Save));
+    SPDLOG_INFO("[ComboShip] {}: the MM save goes back to the cycle's start (day {}, time {:#x}, resets {})", reader,
+                save.day, save.time, copyResets);
+    return 1;
+} catch (const std::exception& e) {
+    SPDLOG_ERROR("[ComboShip] {}: the MM cycle-start copy did not read ({}); the last write is read back", reader,
+                 e.what());
+    return 0;
+} catch (...) { // called from C — never unwind past this frame
+    SPDLOG_ERROR("[ComboShip] {}: the MM cycle-start copy did not read; the last write is read back", reader);
+    return 0;
 }
 #endif
 
@@ -984,6 +1052,8 @@ extern "C" void SaveManager_SysFlashrom_WriteData(u8* saveBuffer, u32 pageNum, u
 
                 j["newCycleSave"]["save"] = save;
 #ifdef COMBO_BUILD
+                // MM's own write of its save: a vanilla save's cycle start, so the copy is this save too.
+                SaveManager_ComboKeepCycleStart(j, save, COMBO_MM_WRITE_MAIN_SAVE);
                 // ComboShip (#182): this branch preserves owlSave, so a blob that predates this write
                 // would shadow it on the next combo load. Drop it unless it is the one we came from.
                 // Reached by a game-over save prompt, or a pause save with Pause Menu Save off.
@@ -1040,6 +1110,8 @@ extern "C" void SaveManager_SysFlashrom_WriteData(u8* saveBuffer, u32 pageNum, u
                                  fileName);
                     j["newCycleSave"]["save"] = saveContext.save;
                 }
+                // Not a cycle start: a vanilla save's cycle-start copy stays the one the section holds.
+                SaveManager_ComboKeepCycleStart(j, saveContext.save, COMBO_MM_WRITE_OWL_SAVE);
 #endif
                 j["version"] = CURRENT_SAVE_VERSION;
                 j["type"] = "2S2H_SAVE";

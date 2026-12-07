@@ -1287,7 +1287,12 @@ s32 Combo_StartCycleIfLoadCaughtInMoonCrash(void) {
     if (!ComboMmSave_LoadCaughtInMoonCrash(gSaveContext.save.day, atMoonCrashCutscene)) {
         return 0;
     }
-    Combo_StartCycleCaughtInMoonCrash("entering MM");
+    // A vanilla save goes back to the start of its cycle, as the crash's read-back would have taken it. A randomizer
+    // save, or one with no current copy, starts the new cycle with what it holds; so does a copy on the crash's day.
+    if (!Combo_MMReadCycleStartSave(&gSaveContext.save, "entering MM after the moon crash") ||
+        ComboMmSave_OnMoonCrashDay(gSaveContext.save.day)) {
+        Combo_StartCycleCaughtInMoonCrash("entering MM");
+    }
     return 1;
 }
 #endif
@@ -1300,8 +1305,16 @@ void Sram_ResetSaveFromMoonCrash(SramContext* sramCtx) {
     // load). It has no row in the page tables, so read nothing and leave the live save alone.
     if (gSaveContext.fileNum != 0xFF) {
         memset(sramCtx->saveBuf, 0, SAVE_BUFFER_SIZE);
+#ifdef COMBO_BUILD
+        // ComboShip: a vanilla save goes back to the start of its cycle, not to Ship2Ship's last live write of it
+        // (rando/ComboMoonCrashSave.h); anything else reads its last write below, as before.
+        const s32 readCycleStart = Combo_MMReadCycleStartSave(sramCtx->saveBuf, "the moon crash's read-back");
+#else
+        const s32 readCycleStart = false;
+#endif
 
-        if (SysFlashrom_ReadData(sramCtx->saveBuf,
+        if (!readCycleStart &&
+            SysFlashrom_ReadData(sramCtx->saveBuf,
                                  gFlashSaveStartPages[gSaveContext.fileNum * FLASH_SAVE_MAIN_MULTIPLIER],
                                  gFlashSaveNumPages[gSaveContext.fileNum * FLASH_SAVE_MAIN_MULTIPLIER]) != 0) {
             SysFlashrom_ReadData(
