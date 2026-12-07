@@ -1,12 +1,12 @@
 // combo/rando/ComboMoonCrashSave.h
-// ComboShip: a Majora's Mask save written while the moon crashed starts the new cycle the crash was starting.
-// Header-only and C-compatible: compiled into 2ship.dll (z_sram_NES.c: Sram_ResetSaveFromMoonCrash, and
-// Combo_StartCycleIfLoadCaughtInMoonCrash for title_setup.c) and comboMoonCrashSaveTest. See
-// docs/deviations/rando.md, "An MM save caught in the moon crash".
+// ComboShip: what a Majora's Mask moon crash saves, and a save written while the moon crashed starts the new cycle the
+// crash was starting. Header-only and C-compatible: compiled into 2ship.dll (MoonCrashSave.cpp; z_sram_NES.c:
+// Sram_ResetSaveFromMoonCrash, and Combo_StartCycleIfLoadCaughtInMoonCrash for title_setup.c) and
+// comboMoonCrashSaveTest. See docs/deviations/rando.md, "An MM save caught in the moon crash".
 //
 // The moon crash (Interface_StartMoonCrash, z_parameter.c) first writes the save the new cycle starts from (the
-// end-of-cycle save on BeforeMoonCrash, MoonCrashSave.cpp, in a glitchless randomizer save or with Save on Moon Crash),
-// then sets day 4, eventDayCount 4 and 6:00 + 10 for its own cutscene, and the fire wall reads that save back
+// end-of-cycle save on BeforeMoonCrash, MoonCrashSave.cpp, in every randomizer save or with Save on Moon Crash), then
+// sets day 4, eventDayCount 4 and 6:00 + 10 for its own cutscene, and the fire wall reads that save back
 // (CS_MISC_RESET_SAVE_FROM_MOON_CRASH, z_demo.c). Vanilla writes nothing in between. MM's save is also written whenever
 // an item arrives (from Archipelago, from the other game, from a release) and by a reset with Autosave on, so such a
 // write during the crash stores day 4: the read-back resumed on a fourth day, which has no dawn and no next moon crash.
@@ -32,6 +32,15 @@ typedef struct ComboMmCycleClock {
 #define COMBO_MM_NEW_CYCLE_DAY 0
 #define COMBO_MM_NEW_CYCLE_EVENT_DAYS 0
 #define COMBO_MM_NEW_CYCLE_TIME (COMBO_MM_DAWN_TIME - 1)
+
+// The moon crash writes the end-of-cycle save, as the Song of Time does: the cycle's progress is kept, and the crash
+// sends Link to the dawn of the first day. Every randomizer save does, whatever its logic: Ship2Ship writes the live
+// save whenever an item arrives, so the last save is no longer the cycle's start, and reading it back would resume
+// wherever that write left the cycle (2S2H does it only in a glitchless seed). Any other save follows the Save on Moon
+// Crash setting (gEnhancements.Cycle.SaveOnMoonCrash), as in 2S2H. randoSave: IS_RANDO.
+static inline bool ComboMmSave_EndOfCycleOnMoonCrash(bool saveOnMoonCrashSetting, bool randoSave) {
+    return randoSave || saveOnMoonCrashSetting;
+}
 
 static inline bool ComboMmSave_OnMoonCrashDay(int32_t savedDay) {
     return (savedDay % COMBO_MM_DAY_WRAP) == COMBO_MM_MOON_CRASH_DAY;

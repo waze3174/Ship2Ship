@@ -3501,12 +3501,25 @@ happen there: every entry into MM (`Setup_InitImpl`, `mm/src/code/title_setup.c`
 `cutsceneIndex`, and `nextCutsceneIndex`, `sceneLayer` and `respawnFlag` are never loaded from a save.
 
 MM reads its save back once more, mid-session: the moon crash. `Interface_StartMoonCrash` (`z_parameter.c`) writes the
-save the new cycle starts from (`BeforeMoonCrash`, `MoonCrashSave.cpp`: the end-of-cycle save, in a glitchless
-randomizer save or with Save on Moon Crash), then sets day 4, `eventDayCount` 4 and 6:00 + 10 for its own cutscene, and
-the fire wall's `CS_MISC_RESET_SAVE_FROM_MOON_CRASH` reads that save back (`Sram_ResetSaveFromMoonCrash`). An item
-arriving during the crash overwrote it with the live state, on day 4. Read back, the cycle went on to a fourth day:
+save the new cycle starts from (`BeforeMoonCrash`, `MoonCrashSave.cpp`: the end-of-cycle save, in every randomizer save
+or with Save on Moon Crash; see below), then sets day 4, `eventDayCount` 4 and 6:00 + 10 for its own cutscene, and the
+fire wall's `CS_MISC_RESET_SAVE_FROM_MOON_CRASH` reads that save back (`Sram_ResetSaveFromMoonCrash`). An item arriving
+during the crash overwrote it with the live state, on day 4. Read back, the cycle went on to a fourth day:
 `Sram_IncrementDay` stops at day 4 and the next crash needs day 3, so there was no dawn and no next crash, and the
 fourth day was saved with the next write.
+
+**Vendored deviation:** `mm/2s2h/Enhancements/Cycle/MoonCrashSave.cpp` (`SavesEndOfCycleOnMoonCrash`, `#ifdef
+COMBO_BUILD`). Every moon crash in a randomizer save writes the end-of-cycle save, whatever the seed's logic and the
+Save on Moon Crash setting (the owner, 2026-12-06: "make it like normal mm"). Link goes back to the dawn of the first
+day, keeping what the Song of Time keeps (masks, songs, main items) and losing what it resets (rupees, ammo and the
+like). 2S2H does this only in a glitchless seed, and otherwise reads back the save's last write, which in vanilla is the
+cycle's start. In Ship2Ship the last write is wherever the cycle was when an item last arrived, so a crash in a No
+Logic, Nearly No Logic or Vanilla logic seed went back to that moment, and to the next crash soon after if it was late
+on the third day. A vanilla Majora's Mask or back-to-back save still follows Save on Moon Crash, as in 2S2H; its tooltip
+says so in a Ship2Ship build. The rule is `ComboMmSave_EndOfCycleOnMoonCrash` in `combo/rando/ComboMoonCrashSave.h`.
+By the code (not tried in game), the Fourth Day glitch through the telescope now starts from the end-of-cycle state in
+every randomizer seed, as it already did in a glitchless one and with the setting on: the hook runs before the crash
+sets day 4.
 
 **Vendored deviation:** `mm/src/code/z_sram_NES.c` (`Sram_ResetSaveFromMoonCrash`, `#ifdef COMBO_BUILD`). A save the
 crash reads back on day 4 starts the new cycle: day 0, `eventDayCount` 0, 5:59, the clock `Sram_SaveEndOfCycle` leaves,
@@ -3520,10 +3533,14 @@ cycle the same way, and arrives where any entry does (South Clock Town; on a res
 spot that remembers), where the first dawn comes next. Day 4 anywhere else is the Fourth Day glitch, which a save keeps in
 vanilla too, and loads as it is.
 
-Both write one `[ComboShip] ... the MM save was written during the moon crash` line to the log. The rule is in
-`combo/rando/ComboMoonCrashSave.h` (C, header only); `comboMoonCrashSaveTest` covers it.
+Both write one `[ComboShip] ... the MM save was written during the moon crash` line to the log. The rules are in
+`combo/rando/ComboMoonCrashSave.h` (C, header only); `comboMoonCrashSaveTest` covers them.
 
 Left as it is: a fourth day already saved after an earlier read-back loads on day 4, since nothing tells it from the
 Fourth Day glitch, and so would a save left in the crash outside its first entrance, if the crash's cutscene leaves
 Termina Field's entrance 12 before the fire wall (the scene data was not checked). The Song of Time ends such a day; by
 the code, so should the Clock Tower rooftop's five-minute moon crash timer, which starts on any day (not tried in game).
+A vanilla Majora's Mask or back-to-back save with Save on Moon Crash off also reads back its last write, which Ship2Ship
+moves off the cycle's start when it continues an owl statue save (`Combo_MMDropOwlSaveBlob`), on a reset with Autosave
+on, and on a return through the portal (a back-to-back save once Majora is beaten): a crash then goes back to that
+moment, not to the dawn of the first day. Reported for the owner to decide, not changed.

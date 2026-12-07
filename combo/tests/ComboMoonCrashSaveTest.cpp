@@ -1,8 +1,9 @@
 // combo/tests/ComboMoonCrashSaveTest.cpp
 //
-// Tests for a Majora's Mask save written while the moon crashed (combo/rando/ComboMoonCrashSave.h): the crash's
-// read-back, and a load on entering MM at the crash's own cutscene, start the new cycle instead of a fourth day. Build
-// and run: `cmake --build <dir> --target comboMoonCrashSaveTest`, then run the exe; it exits 0 when every check passes.
+// Tests for Majora's Mask's moon crash saves (combo/rando/ComboMoonCrashSave.h): every randomizer save writes the
+// end-of-cycle save on a crash, and a save written while the moon crashed (the crash's read-back, and a load on
+// entering MM at the crash's own cutscene) starts the new cycle instead of a fourth day. Build and run:
+// `cmake --build <dir> --target comboMoonCrashSaveTest`, then run the exe; it exits 0 when every check passes.
 #include <cstdint>
 #include <initializer_list>
 
@@ -19,6 +20,24 @@ constexpr bool kElsewhere = false;
 constexpr int32_t kMoonCrashDay = 4;
 // The ending's "Dawn of a New Day" (z_demo.c) stores day 9, which CURRENT_DAY reads as 4.
 constexpr int32_t kDawnOfANewDay = 9;
+
+constexpr bool kSettingOn = true;
+constexpr bool kSettingOff = false;
+constexpr bool kRandoSave = true;
+constexpr bool kVanillaSave = false;
+
+// A randomizer save goes back to the dawn of the first day on every crash, as after the Song of Time, with Save on Moon
+// Crash off too. The seed's logic is no input: a No Logic seed saves like a glitchless one.
+void TestRandoSaveAlwaysSavesOnMoonCrash() {
+    CHECK(ComboMmSave_EndOfCycleOnMoonCrash(kSettingOff, kRandoSave));
+    CHECK(ComboMmSave_EndOfCycleOnMoonCrash(kSettingOn, kRandoSave));
+}
+
+// A vanilla Majora's Mask or back-to-back save follows Save on Moon Crash, as in 2S2H.
+void TestVanillaSaveFollowsTheSetting() {
+    CHECK(ComboMmSave_EndOfCycleOnMoonCrash(kSettingOn, kVanillaSave));
+    CHECK(!ComboMmSave_EndOfCycleOnMoonCrash(kSettingOff, kVanillaSave));
+}
 
 // An item during the crash: the read-back finds day 4, and starts the new cycle Sram_SaveEndOfCycle would have.
 void TestItemDuringTheCrashStartsTheNewCycle() {
@@ -65,6 +84,8 @@ void TestOtherDaysLoadAsTheyAre() {
 } // namespace
 
 int main() {
+    TestRandoSaveAlwaysSavesOnMoonCrash();
+    TestVanillaSaveFollowsTheSetting();
     TestItemDuringTheCrashStartsTheNewCycle();
     TestNewCycleAndEarlierSavesAreReadBackAsTheyAre();
     TestEndingDayReadBackStartsTheNewCycle();

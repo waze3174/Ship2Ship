@@ -8,12 +8,26 @@ extern "C" {
 #include "variables.h"
 }
 
+#ifdef COMBO_BUILD
+#include "rando/ComboMoonCrashSave.h"
+#endif
+
 #define CVAR_NAME "gEnhancements.Cycle.SaveOnMoonCrash"
 #define CVAR CVarGetInteger(CVAR_NAME, 0)
 
+// The crash writes the end-of-cycle save, as the Song of Time does.
+static bool SavesEndOfCycleOnMoonCrash() {
+#ifdef COMBO_BUILD
+    // ComboShip: every randomizer save, whatever its logic (rando/ComboMoonCrashSave.h).
+    return ComboMmSave_EndOfCycleOnMoonCrash(CVAR != 0, IS_RANDO);
+#else
+    return CVAR || (IS_RANDO && RANDO_SAVE_OPTIONS[RO_LOGIC] == RO_LOGIC_GLITCHLESS);
+#endif
+}
+
 void RegisterMoonCrashSave() {
     COND_HOOK(BeforeMoonCrash, CVAR || IS_RANDO, []() {
-        if (CVAR || (IS_RANDO && RANDO_SAVE_OPTIONS[RO_LOGIC] == RO_LOGIC_GLITCHLESS)) {
+        if (SavesEndOfCycleOnMoonCrash()) {
             SavingEnhancements_AdvancePlaytime();
             Sram_SaveEndOfCycle(gPlayState);
             func_8014546C(&gPlayState->sramCtx);
