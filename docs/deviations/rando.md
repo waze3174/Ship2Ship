@@ -3516,8 +3516,9 @@ so its read-back never finds a save on the crash's day.
 **Vendored deviation:** `mm/src/code/title_setup.c` (`Setup_InitImpl`, through `Combo_StartCycleIfLoadCaughtInMoonCrash`
 in `z_sram_NES.c`). A save loaded on entering MM on day 4 at the crash cutscene's own entrance (`ENTRANCE(TERMINA_FIELD,
 12)`) was left in the crash before the read-back (a reset with Autosave on, or an item and a quit). It starts the new
-cycle the same way, at the usual arrival in South Clock Town, where the first dawn comes next. Day 4 anywhere else is the
-Fourth Day glitch, which a save keeps in vanilla too, and loads as it is.
+cycle the same way, and arrives where any entry does (South Clock Town; on a resume with Remember Save Location, the
+spot that remembers), where the first dawn comes next. Day 4 anywhere else is the Fourth Day glitch, which a save keeps in
+vanilla too, and loads as it is.
 
 Both write one `[ComboShip] ... the MM save was written during the moon crash` line to the log. The rule is in
 `combo/rando/ComboMoonCrashSave.h` (C, header only); `comboMoonCrashSaveTest` covers it.
