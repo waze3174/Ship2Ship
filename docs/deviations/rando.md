@@ -3467,3 +3467,28 @@ and the goal's own settings.
 apworld's bundled `comborando` has none) now treats both quests as available (`OTRGlobals` headless constructor), so the
 Master Quest settings apply as they do in the game with both archives. Before, they were disabled and every Archipelago
 slot generated with vanilla dungeons. A folder holding exactly one archive is unchanged.
+
+## A save caught in a cutscene (Ship2Ship, after 0.3.2)
+
+Ship2Ship writes OoT's whole save whenever an item arrives from MM, from Archipelago or from a release
+(`Combo_PersistOOT`, `soh/soh/OTRGlobals.cpp`), so such a write can copy `gSaveContext` in the middle of a cutscene that
+moves from scene to scene. Vanilla never saves there: its saves hold a scene cutscene index (`cutsceneIndex` 0xFFF0 or
+above, which makes `Play_Init` load one of the scene's cutscene layers) only on a new file, for the intro. OoT's ending is
+the long case: items still arrive from the Archipelago server after the goal, while the Chamber of the
+Sages and Zelda's farewell play. On 2026-12-06 such a save held the Cutscene Map's entrance (0xA0) and index 0xFFF8
+(Zelda's farewell), with the scene of the last real save, the Ganon fight. `Sram_OpenSave` started the load at Ganon's
+Tower, as for any save made in that fight, with the farewell's index: a cutscene layer the tower does not have, a black
+room, and a void-out that loads the same scene with the same index again and again.
+
+**Vendored deviation:** `soh/src/code/z_sram.c` (`Sram_OpenSave`, `#ifdef COMBO_BUILD`). A save that holds a scene
+cutscene index loads at the save point vanilla picks for its saved scene (the dungeon or Ganon's Tower entrance, else
+Link's house or the Temple of Time by age), with no cutscene. Remember Save Location does not keep its saved entrance,
+which is the cutscene's. Two indices are left alone: a new file's intro (0xFFF1 at Link's house, or at no entrance yet with
+the randomizer's shuffled spawns), and 0xFFFD, a triggered cutscene being started, which `Play_Init` clears itself. The
+load writes one `[ComboShip] the save was written in a cutscene` line to the log. The rule is in
+`combo/rando/ComboSaveCutscene.h` (C, header only); `comboSaveCutsceneTest` covers it.
+
+Left as it is: with entrance shuffle and Remember Save Location both on, a caught save whose scene has no fixed save point
+loads at the unshuffled Link's house or Temple of Time spawn (the randomizer's savewarp keeps the entrance
+`Sram_OpenSave` chose). The save keeps the rest of the state it was written with, Link's age included: after OoT's
+ending, child Link.

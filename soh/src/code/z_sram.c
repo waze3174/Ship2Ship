@@ -16,6 +16,8 @@
 #define NUM_COWS 10
 
 #ifdef COMBO_BUILD
+#include "rando/ComboSaveCutscene.h"
+
 extern void (*gComboSaveInitCallback)(int fileNum);
 // The file select's quest choice for the file being created (QUEST_COMBO_MM and QUEST_COMBO_BACK2BACK included), read
 // by SOH_GetNewSaveQuest.
@@ -94,6 +96,16 @@ void Sram_OpenSave() {
 
     Save_LoadFile();
 
+#ifdef COMBO_BUILD
+    // ComboShip: a save written during one of a scene's own cutscenes (an item arriving during OoT's ending) loads at
+    // its save point with no cutscene, and the entrance it was caught at, a cutscene's, is not remembered
+    // (rando/ComboSaveCutscene.h).
+    const s32 savedEntrance = gSaveContext.entranceIndex;
+    const s32 savedCutscene = gSaveContext.cutsceneIndex;
+    const bool atNewFileStart = (savedEntrance == ENTR_LINKS_HOUSE_CHILD_SPAWN) || (savedEntrance == ENTR_LOAD_OPENING);
+    const bool caughtInCutscene = ComboSave_CaughtInCutscene(savedCutscene, atNewFileStart);
+#endif
+
     switch (gSaveContext.savedSceneNum) {
         case SCENE_DEKU_TREE:
         case SCENE_DODONGOS_CAVERN:
@@ -152,7 +164,11 @@ void Sram_OpenSave() {
 #endif
             // Use the saved entrance value with remember save location, except when in grottos/fairy fountains
             if (CVarGetInteger(CVAR_ENHANCEMENT("RememberSaveLocation"), 0) &&
-                gSaveContext.savedSceneNum != SCENE_FAIRYS_FOUNTAIN && gSaveContext.savedSceneNum != SCENE_GROTTOS) {
+                gSaveContext.savedSceneNum != SCENE_FAIRYS_FOUNTAIN && gSaveContext.savedSceneNum != SCENE_GROTTOS
+#ifdef COMBO_BUILD
+                && !caughtInCutscene
+#endif
+            ) {
                 break;
             }
 
@@ -167,6 +183,15 @@ void Sram_OpenSave() {
 
     osSyncPrintf("scene_no = %d\n", gSaveContext.entranceIndex);
     osSyncPrintf(VT_RST);
+
+#ifdef COMBO_BUILD
+    if (caughtInCutscene) {
+        gSaveContext.cutsceneIndex = ComboSave_CutsceneToLoad(savedCutscene, atNewFileStart);
+        LUSLOG_INFO("[ComboShip] the save was written in a cutscene (entrance 0x%X, cutscene 0x%X, saved in scene "
+                    "0x%X): it loads at its save point, entrance 0x%X, with no cutscene",
+                    savedEntrance, savedCutscene, gSaveContext.savedSceneNum, gSaveContext.entranceIndex);
+    }
+#endif
 
     if (GameInteractor_Should(VB_FULL_HEALTH_SPAWN, gSaveContext.health < STARTING_HEALTH)) {
         gSaveContext.health = STARTING_HEALTH;
