@@ -3492,3 +3492,37 @@ Left as it is: with entrance shuffle and Remember Save Location both on, a caugh
 loads at the unshuffled Link's house or Temple of Time spawn (the randomizer's savewarp keeps the entrance
 `Sram_OpenSave` chose). The save keeps the rest of the state it was written with, Link's age included: after OoT's
 ending, child Link.
+
+## An MM save caught in the moon crash (Ship2Ship, after 0.3.3)
+
+Majora's Mask's save is written from the live state the same way (`SaveManager_SaveCurrentForCombo`, from an item
+arriving from Archipelago, from OoT or from a release, and from a reset with Autosave on), but OoT's failure cannot
+happen there: every entry into MM (`Setup_InitImpl`, `mm/src/code/title_setup.c`) replaces the saved entrance and clears
+`cutsceneIndex`, and `nextCutsceneIndex`, `sceneLayer` and `respawnFlag` are never loaded from a save.
+
+MM reads its save back once more, mid-session: the moon crash. `Interface_StartMoonCrash` (`z_parameter.c`) writes the
+save the new cycle starts from (`BeforeMoonCrash`, `MoonCrashSave.cpp`: the end-of-cycle save, in a glitchless
+randomizer save or with Save on Moon Crash), then sets day 4, `eventDayCount` 4 and 6:00 + 10 for its own cutscene, and
+the fire wall's `CS_MISC_RESET_SAVE_FROM_MOON_CRASH` reads that save back (`Sram_ResetSaveFromMoonCrash`). An item
+arriving during the crash overwrote it with the live state, on day 4. Read back, the cycle went on to a fourth day:
+`Sram_IncrementDay` stops at day 4 and the next crash needs day 3, so there was no dawn and no next crash, and the
+fourth day was saved with the next write.
+
+**Vendored deviation:** `mm/src/code/z_sram_NES.c` (`Sram_ResetSaveFromMoonCrash`, `#ifdef COMBO_BUILD`). A save the
+crash reads back on day 4 starts the new cycle: day 0, `eventDayCount` 0, 5:59, the clock `Sram_SaveEndOfCycle` leaves,
+with everything else it holds, the item included. Vanilla writes nothing between the crash's start and its read-back,
+so its read-back never finds a save on the crash's day.
+
+**Vendored deviation:** `mm/src/code/title_setup.c` (`Setup_InitImpl`, through `Combo_StartCycleIfLoadCaughtInMoonCrash`
+in `z_sram_NES.c`). A save loaded on entering MM on day 4 at the crash cutscene's own entrance (`ENTRANCE(TERMINA_FIELD,
+12)`) was left in the crash before the read-back (a reset with Autosave on, or an item and a quit). It starts the new
+cycle the same way, at the usual arrival in South Clock Town, where the first dawn comes next. Day 4 anywhere else is the
+Fourth Day glitch, which a save keeps in vanilla too, and loads as it is.
+
+Both write one `[ComboShip] ... the MM save was written during the moon crash` line to the log. The rule is in
+`combo/rando/ComboMoonCrashSave.h` (C, header only); `comboMoonCrashSaveTest` covers it.
+
+Left as it is: a fourth day already saved after an earlier read-back loads on day 4, since nothing tells it from the
+Fourth Day glitch, and so would a save left in the crash outside its first entrance, if the crash's cutscene leaves
+Termina Field's entrance 12 before the fire wall (the scene data was not checked). The Song of Time ends such a day; by
+the code, so should the Clock Tower rooftop's five-minute moon crash timer, which starts on any day (not tried in game).

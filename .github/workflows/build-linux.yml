@@ -187,6 +187,12 @@ jobs:
           cmake --build build-cmake --target comboSaveCutsceneTest -j 4
           ./build-cmake/combo/comboSaveCutsceneTest
 
+      # An MM save written during the moon crash starts the new cycle, not a fourth day: pure header code.
+      - name: Moon crash save unit tests (comboMoonCrashSaveTest)
+        run: |
+          cmake --build build-cmake --target comboMoonCrashSaveTest -j 4
+          ./build-cmake/combo/comboMoonCrashSaveTest
+
       # wss:// to archipelago.gg (libssl-dev's static OpenSSL, the host's CA bundle and the bundled cacert.pem): a handshake
       # with full verification that must pass, and must be refused for another host name. Skipped with a warning when the
       # runner has no network. The AppImage runs the same probe below.

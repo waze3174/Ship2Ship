@@ -74,6 +74,9 @@ void Setup_InitImpl(SetupState* this) {
         // Load the MM save that matches the OOT slot (OOT slot N → MM file N+1). ComboShip never blocks
         // entry: a nonzero result is logged inside and leaves the fail-closed sentinel, and play proceeds.
         Combo_LoadMMSaveFile(gComboStartFileNum + 1);
+        // ComboShip: a save left in the moon crash's cutscene starts the new cycle the crash was starting. Before the
+        // arrival below replaces its entrance, which is how it is told from the Fourth Day glitch.
+        Combo_StartCycleIfLoadCaughtInMoonCrash();
         // ComboShip (#182): an owl save is the newest state whenever it exists, so it wins on both
         // entry kinds — but only a resume follows it to where it was saved.
         loadedOwlSave = (gComboOwlBlobSlot == gComboStartFileNum + 1);

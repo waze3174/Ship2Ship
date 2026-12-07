@@ -8,6 +8,10 @@
 #include "2s2h/Enhancements/Saving/SavingEnhancements.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#ifdef COMBO_BUILD
+#include <libultraship/log/luslog.h>
+#include "rando/ComboMoonCrashSave.h"
+#endif
 
 void Sram_SyncWriteToFlash(SramContext* sramCtx, s32 curPage, s32 numPages);
 void func_80147414(SramContext* sramCtx, s32 fileNum, s32 arg2);
@@ -1259,6 +1263,35 @@ void Sram_InitDebugSave(void) {
     Sram_GenerateRandomSaveFields();
 }
 
+#ifdef COMBO_BUILD
+_Static_assert(COMBO_MM_DAWN_TIME == CLOCK_TIME(6, 0), "ComboMoonCrashSave.h's dawn is CLOCK_TIME(6, 0)");
+
+// ComboShip: a save written while the moon crashed resumes at the start of the new cycle the crash was starting, with
+// everything else it holds (rando/ComboMoonCrashSave.h). `resume` names the read in the log.
+static void Combo_StartCycleCaughtInMoonCrash(const char* resume) {
+    const s32 savedDay = gSaveContext.save.day;
+    const u16 savedTime = gSaveContext.save.time;
+    const ComboMmCycleClock newCycle = ComboMmSave_NewCycleClock();
+
+    gSaveContext.save.day = newCycle.day;
+    gSaveContext.save.eventDayCount = newCycle.eventDayCount;
+    gSaveContext.save.time = newCycle.time;
+    LUSLOG_INFO("[ComboShip] %s: the MM save was written during the moon crash (day %d, time 0x%X, entrance 0x%X): it "
+                "starts the new cycle",
+                resume, savedDay, savedTime, gSaveContext.save.entrance);
+}
+
+// title_setup.c, right after it loads the save on entering MM, before it picks the arrival entrance.
+s32 Combo_StartCycleIfLoadCaughtInMoonCrash(void) {
+    const bool atMoonCrashCutscene = gSaveContext.save.entrance == ENTRANCE(TERMINA_FIELD, 12);
+    if (!ComboMmSave_LoadCaughtInMoonCrash(gSaveContext.save.day, atMoonCrashCutscene)) {
+        return 0;
+    }
+    Combo_StartCycleCaughtInMoonCrash("entering MM");
+    return 1;
+}
+#endif
+
 void Sram_ResetSaveFromMoonCrash(SramContext* sramCtx) {
     s32 i;
     s32 cutsceneIndex = gSaveContext.save.cutsceneIndex;
@@ -1287,6 +1320,13 @@ void Sram_ResetSaveFromMoonCrash(SramContext* sramCtx) {
         }
     }
     gSaveContext.save.cutsceneIndex = cutsceneIndex;
+#ifdef COMBO_BUILD
+    // ComboShip: an item arriving during the crash writes the live save, on the crash's day 4, over the save the new
+    // cycle starts from. Read back as it is, the cycle would go on to a fourth day with no dawn and no next moon crash.
+    if (ComboMmSave_ReadBackCaughtInMoonCrash(gSaveContext.save.day)) {
+        Combo_StartCycleCaughtInMoonCrash("the moon crash's read-back");
+    }
+#endif
 
     for (i = 0; i < ARRAY_COUNT(gSaveContext.eventInf); i++) {
         gSaveContext.eventInf[i] = 0;

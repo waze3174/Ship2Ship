@@ -200,6 +200,9 @@ extern int gComboOwlBlobSlot;
 void Combo_ApplyOwlSaveOpen(s32 resolveEntrance);
 // ComboShip: sets up the opening cutscene as the start of a vanilla MM slot that hasn't played it; 0 = not that slot.
 s32 Combo_StartVanillaOpening(void);
+// ComboShip: a loaded save left in the moon crash's cutscene starts the new cycle; 0 = not such a save
+// (rando/ComboMoonCrashSave.h).
+s32 Combo_StartCycleIfLoadCaughtInMoonCrash(void);
 // ComboShip (#182): vanilla's "consume the owl save on continue" — promotes it, then drops the key.
 void Combo_MMDropOwlSaveBlob(void);
 
